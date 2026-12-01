@@ -416,12 +416,25 @@ function extractTokens(text) {
   return [...new Set(result)];
 }
 
+function normalizePhraseForMatch(text) {
+  return String(text || '')
+    .toLowerCase()
+    .split(/[^a-z0-9'-]+/)
+    .map(normalizeToken)
+    .filter(Boolean)
+    .join(' ');
+}
+
 function matchesTermList(text, terms) {
   const lower = (text || '').toLowerCase();
   const tokens = new Set(extractTokens(lower));
+  let normalizedPhrase = null;
   return terms.some((term) => {
     if (term.includes(' ')) {
-      return new RegExp(`\\b${escapeRegex(term)}\\b`, 'i').test(lower);
+      if (new RegExp(`\\b${escapeRegex(term)}\\b`, 'i').test(lower)) return true;
+      if (normalizedPhrase === null) normalizedPhrase = normalizePhraseForMatch(lower);
+      const normTerm = normalizePhraseForMatch(term);
+      return Boolean(normTerm) && new RegExp(`\\b${escapeRegex(normTerm)}\\b`, 'i').test(normalizedPhrase);
     }
     const norm = normalizeToken(term);
     return tokens.has(norm);
@@ -535,7 +548,9 @@ const OWNED_ALTERNATIVE_RECIPES = [
       ['mason jar', 'storage jar']
     ],
     howToUse: (items) =>
-      `Brew with your ${items[0]} and shake warm milk in your ${items[1] || items[0]} for 30 seconds to make frothed lattes without a machine.`
+      items.length >= 2
+        ? `Brew with your ${items[0]} and shake warm milk in your ${items[1]} for 30 seconds to make frothed lattes without a machine.`
+        : `Use your ${items[0]} to brew coffee and shake warm milk for 30 seconds to make frothed lattes without a machine.`
   },
   {
     id: 'diy_cold_brew',
@@ -620,7 +635,9 @@ const OWNED_ALTERNATIVE_RECIPES = [
       ['colander', 'strainer']
     ],
     howToUse: (items) =>
-      `Rest your ${items[1] || items[0]} over a simmering ${items[0]} with a lid to steam veggies without adding another appliance.`
+      items.length >= 2
+        ? `Rest your ${items[1]} over a simmering ${items[0]} with a lid to steam veggies without adding another appliance.`
+        : `Simmer water with your ${items[0]} and a lid to steam veggies without adding another appliance.`
   },
   {
     id: 'diy_home_workout',
@@ -653,7 +670,9 @@ const OWNED_ALTERNATIVE_RECIPES = [
       ['water bottle', 'tumbler', 'mason jar', 'travel mug']
     ],
     howToUse: (items) =>
-      `Blend in your ${items[0]} and pour straight into your ${items[1] || items[0]}—no extra portable gadget to charge or wash.`
+      items.length >= 2
+        ? `Blend in your ${items[0]} and pour straight into your ${items[1]}—no extra portable gadget to charge or wash.`
+        : `Use your ${items[0]} to blend and carry your drink—no extra portable gadget to charge or wash.`
   },
   {
     id: 'diy_library_reading',
@@ -677,7 +696,9 @@ const OWNED_ALTERNATIVE_RECIPES = [
       ['wire rack', 'cooling rack']
     ],
     howToUse: (items) =>
-      `Set your ${items[1] || items[0]} on your ${items[0]} in a hot oven—elevated airflow gives similar crispiness without losing counter space.`
+      items.length >= 2
+        ? `Set your ${items[1]} on your ${items[0]} in a hot oven—elevated airflow gives similar crispiness without losing counter space.`
+        : `Use your ${items[0]} in a hot oven—elevated airflow gives similar crispiness without losing counter space.`
   },
   {
     id: 'diy_air_fryer_sheet',
@@ -715,7 +736,7 @@ const OWNED_ALTERNATIVE_RECIPES = [
   {
     id: 'diy_sweater_refresh_combo',
     group: 'knitwear_refresh',
-    targetTerms: ['sweater', 'jumper', 'knitwear', 'cardigan', 'pullover', 'wool coat', 'coat', 'fleece'],
+    targetTerms: ['sweater', 'jumper', 'knitwear', 'cardigan', 'pullover', 'wool coat', 'fleece'],
     matchType: 'combo',
     requiredSlots: [
       ['fabric shaver'],
@@ -727,11 +748,11 @@ const OWNED_ALTERNATIVE_RECIPES = [
   {
     id: 'diy_sweater_refresh_single',
     group: 'knitwear_refresh',
-    targetTerms: ['sweater', 'jumper', 'knitwear', 'cardigan', 'pullover', 'wool coat', 'coat', 'fleece'],
+    targetTerms: ['sweater', 'jumper', 'knitwear', 'cardigan', 'pullover', 'wool coat', 'fleece'],
     matchType: 'repurpose',
     requiredSlots: [['fabric shaver', 'lint roller']],
     howToUse: (items) =>
-      `Give the sweaters or coats already in your closet a quick pass with your ${formatOwnedJoin(items)} before buying a replacement.`
+      `Give the knits or wool coats already in your closet a quick pass with your ${formatOwnedJoin(items)} before buying a replacement.`
   }
 ];
 
@@ -786,6 +807,7 @@ export function findOwnedInventoryMatches(itemName, category, inventory = []) {
     recipeMatches.flatMap((m) => m.items.map((name) => name.toLowerCase()))
   );
 
+  const normalizedItemPhrase = normalizePhraseForMatch(itemName);
   const itemTokens = new Set(extractTokens(itemName));
   const itemClusters = getMatchingClusters(itemName);
   const itemClusterIds = new Set(itemClusters.map((c) => c.id));
@@ -802,6 +824,11 @@ export function findOwnedInventoryMatches(itemName, category, inventory = []) {
 
     if (sharedTokens.length === 0 && !sharedCluster) continue;
 
+    const isStrongDuplicate =
+      normalizePhraseForMatch(owned.name) === normalizedItemPhrase ||
+      sharedTokens.length >= 2 ||
+      (itemTokens.size === 1 && ownedTokens.length === 1 && sharedTokens.length === 1);
+
     const score =
       sharedTokens.length * 4 +
       (sharedCluster ? 3 : 0) +
@@ -816,15 +843,17 @@ export function findOwnedInventoryMatches(itemName, category, inventory = []) {
       items: [owned.name],
       matchType: 'duplicate',
       howToUse,
-      score
+      score,
+      isStrongDuplicate
     });
   }
 
-  const directMatches = scored
-    .sort((a, b) => b.score - a.score)
-    .map(({ item, items, matchType, howToUse }) => ({ item, items, matchType, howToUse }));
+  scored.sort((a, b) => b.score - a.score);
+  const toMatch = ({ item, items, matchType, howToUse }) => ({ item, items, matchType, howToUse });
+  const strongDuplicates = scored.filter((s) => s.isStrongDuplicate).map(toMatch);
+  const otherDuplicates = scored.filter((s) => !s.isStrongDuplicate).map(toMatch);
 
-  return [...recipeMatches, ...directMatches].slice(0, 3);
+  return [...strongDuplicates, ...recipeMatches, ...otherDuplicates].slice(0, 3);
 }
 
 export function generateFallbackVerdict({
@@ -856,12 +885,18 @@ export function generateFallbackVerdict({
   const hasUrgentCue = trigger === 'problem' && URGENT_NEED_PATTERN.test(combinedItemNote);
 
   const ownedMatches = isReplacingBroken
-    ? rawOwnedMatches.map((m) => ({
-        item: m.item,
-        items: Array.isArray(m.items) && m.items.length > 0 ? m.items : [m.item],
-        matchType: m.matchType || 'duplicate',
-        howToUse: 'Confirm whether your existing one can be safely repaired or covered under warranty before replacing.'
-      }))
+    ? rawOwnedMatches.map((m) => {
+        const matchType = m.matchType || 'duplicate';
+        return {
+          item: m.item,
+          items: Array.isArray(m.items) && m.items.length > 0 ? m.items : [m.item],
+          matchType,
+          howToUse:
+            matchType === 'duplicate'
+              ? 'Confirm whether your existing one can be safely repaired or covered under warranty before replacing.'
+              : m.howToUse
+        };
+      })
     : rawOwnedMatches;
 
   const budgetRemaining = monthlyBudget > 0 ? monthlyBudget - thisMonthSpent - price : null;

@@ -400,6 +400,118 @@ describe('Gemini response and error parsing', () => {
       items: ['Fabric shaver', 'Lint roller'],
       matchType: 'combo'
     });
+
+    // Multi-word plural matching (Packing cubes + Mesh laundry bags, Resistance bands, Glass food containers)
+    expect(
+      findOwnedInventoryMatches('Packing cubes', 'Everyday Carry', [
+        { name: 'Mesh laundry bags', category: 'Kitchen & Home' }
+      ])[0]
+    ).toMatchObject({ item: 'Mesh laundry bags', matchType: 'repurpose' });
+
+    expect(
+      findOwnedInventoryMatches('Home pilates kit', 'Hobbies & Fitness', [
+        { name: 'Yoga mat', category: 'Hobbies & Fitness' },
+        { name: 'Resistance bands', category: 'Hobbies & Fitness' }
+      ])[0]
+    ).toMatchObject({
+      item: 'Yoga mat + Resistance bands',
+      items: ['Yoga mat', 'Resistance bands'],
+      matchType: 'combo'
+    });
+
+    expect(
+      findOwnedInventoryMatches('Drawer dividers', 'Home Decor', [
+        { name: 'Glass food containers', category: 'Kitchen & Home' }
+      ])[0]
+    ).toMatchObject({ item: 'Glass food containers', matchType: 'repurpose' });
+
+    // Non-knit coats should not trigger fabric shaver recipe
+    expect(
+      findOwnedInventoryMatches('Trench coat', 'Wardrobe & Shoes', [
+        { name: 'Fabric shaver', category: 'Wardrobe & Shoes' },
+        { name: 'Lint roller', category: 'Wardrobe & Shoes' }
+      ])
+    ).toEqual([]);
+
+    // Strong direct duplicates rank ahead of generic DIY repurpose recipes
+    const exactAirFryer = findOwnedInventoryMatches('Air fryer', 'Kitchen & Home', [
+      { name: 'Baking sheet', category: 'Kitchen & Home' },
+      { name: 'Air fryer', category: 'Kitchen & Home' }
+    ]);
+    expect(exactAirFryer[0]).toMatchObject({ item: 'Air fryer', matchType: 'duplicate' });
+    expect(exactAirFryer[1]).toMatchObject({ item: 'Baking sheet', matchType: 'repurpose' });
+
+    // Bundled 2-slot item should not repeat its name awkwardly in howToUse
+    const bundledAirFryer = findOwnedInventoryMatches('Air fryer', 'Kitchen & Home', [
+      { name: 'Baking sheet & wire rack', category: 'Kitchen & Home' }
+    ]);
+    expect(bundledAirFryer[0].howToUse).not.toContain('on your Baking sheet & wire rack');
+
+    // Broken replacement preserves DIY combo howToUse instead of telling user to repair their working kettle
+    const brokenCoffeeVerdict = generateFallbackVerdict({
+      item: 'Replacement coffee machine',
+      price: 120,
+      category: 'Kitchen & Home',
+      trigger: 'problem',
+      note: 'My old coffee machine broke',
+      hoursWorked: 6,
+      currency: '£',
+      bluntness: 'playful',
+      inventory: [
+        { name: 'Electric kettle', category: 'Kitchen & Home' },
+        { name: 'Milk frother', category: 'Kitchen & Home' }
+      ]
+    });
+    expect(brokenCoffeeVerdict.ownedMatches[0].matchType).toBe('combo');
+    expect(brokenCoffeeVerdict.ownedMatches[0].howToUse.toLowerCase()).toContain('latte');
+    expect(brokenCoffeeVerdict.ownedMatches[0].howToUse.toLowerCase()).not.toContain('repaired');
+  });
+
+  it('handles singular/plural canonicalization, category decorators, deduplication, and rejects short-word hallucinations', () => {
+    const inventory = [
+      { name: 'Notebook & pens', category: 'Everyday Carry' },
+      { name: 'Pot', category: 'Kitchen & Home' }
+    ];
+
+    const normalized = normalizeAiVerdict(
+      {
+        verdictTier: 'pause',
+        recommendedPauseHours: 72,
+        headline: 'Use what you have.',
+        realityCheck: 'Try it first.',
+        ownedMatches: [
+          {
+            // Singular "Pen" + trailing "(Everyday Carry)" decorator
+            items: ['Notebook & pens (Everyday Carry)', 'Pen'],
+            matchType: 'combo',
+            howToUse: 'Draw weekly spreads first.'
+          },
+          {
+            // Duplicate of the same canonical item set should be deduplicated
+            items: ['your Notebook & pens'],
+            matchType: 'repurpose',
+            howToUse: 'Duplicate entry that should be dropped.'
+          },
+          {
+            // Hallucinated "Instant Pot" must NOT falsely match owned "Pot"
+            items: ['Instant Pot'],
+            matchType: 'duplicate',
+            howToUse: 'Should be rejected.'
+          }
+        ]
+      },
+      { category: 'Kitchen & Home', hoursWorked: 2, trigger: 'boredom' },
+      inventory
+    );
+
+    expect(normalized.ownedMatches).toEqual([
+      {
+        item: 'Notebook & pens',
+        items: ['Notebook & pens'],
+        matchType: 'combo',
+        howToUse: 'Draw weekly spreads first.'
+      }
+    ]);
   });
 
   it('returns Strong Skip with top-2 prioritized signals and cooling-off awareness in offline mode', () => {

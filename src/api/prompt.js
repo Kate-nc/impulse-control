@@ -36,40 +36,85 @@ function escapeRegex(str) {
   return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function singularizeWord(word) {
+  let clean = String(word || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (clean.length > 4 && clean.endsWith('ies')) {
+    clean = `${clean.slice(0, -3)}y`;
+  } else if (clean.length > 3 && clean.endsWith('s') && !clean.endsWith('ss')) {
+    clean = clean.slice(0, -1);
+  }
+  return clean;
+}
+
+function normalizePhraseWords(str) {
+  return String(str || '')
+    .toLowerCase()
+    .split(/[^a-z0-9'-]+/)
+    .map(singularizeWord)
+    .filter(Boolean);
+}
+
+const CATEGORY_SET_LOWER = new Set(CATEGORIES.map((c) => c.toLowerCase()));
+
+function stripCandidateDecorators(str) {
+  let cleaned = String(str || '').trim();
+  const catMatch = cleaned.match(/^(.+?)\s*\(([^()]+)\)$/);
+  if (catMatch && CATEGORY_SET_LOWER.has(catMatch[2].trim().toLowerCase())) {
+    cleaned = catMatch[1].trim();
+  }
+  cleaned = cleaned.replace(/^(?:my|your|the|existing|current)\s+/i, '').trim();
+  return cleaned;
+}
+
 function buildOwnedItemLookup(inventory) {
   if (!Array.isArray(inventory)) return null;
   return inventory
     .map((i) => {
       const name = typeof i?.name === 'string' ? i.name.trim() : '';
-      return { name, lower: name.toLowerCase() };
+      const words = normalizePhraseWords(name);
+      return {
+        name,
+        lower: name.toLowerCase(),
+        words,
+        phrase: words.join(' ')
+      };
     })
     .filter((entry) => entry.lower.length >= 2);
 }
 
 function resolveOwnedItemName(candidate, inventoryEntries) {
-  const cleaned = typeof candidate === 'string' ? candidate.trim() : '';
-  if (!cleaned) return null;
-  if (inventoryEntries === null) return cleaned;
+  const raw = typeof candidate === 'string' ? candidate.trim() : '';
+  if (!raw) return null;
+  if (inventoryEntries === null) return raw;
   if (inventoryEntries.length === 0) return null;
 
+  const cleaned = stripCandidateDecorators(raw) || raw;
   const lower = cleaned.toLowerCase();
+  const candWords = normalizePhraseWords(cleaned);
+  const candPhrase = candWords.join(' ');
 
-  // 1. Exact case-insensitive match
-  const exact = inventoryEntries.find((entry) => entry.lower === lower);
+  // 1. Exact case-insensitive or singularized phrase match
+  const exact = inventoryEntries.find(
+    (entry) => entry.lower === lower || (candPhrase.length >= 2 && entry.phrase === candPhrase)
+  );
   if (exact) return exact.name;
 
-  // 2. Whole-word / phrase match (prevents "pan" matching "pants" while letting "Notebook" match "Notebook & pens")
-  const candidateRegex = lower.length >= 3 ? new RegExp(`\\b${escapeRegex(lower)}\\b`, 'i') : null;
+  // 2. Whole-word / phrase match (handles plurals like "Pen" -> "Notebook & pens" while blocking "Pot" -> "Instant Pot")
+  const candRegex = candPhrase.length >= 3 ? new RegExp(`\\b${escapeRegex(candPhrase)}\\b`, 'i') : null;
   let bestMatch = null;
   let bestScore = Infinity;
 
   for (const entry of inventoryEntries) {
-    const entryRegex = entry.lower.length >= 3 ? new RegExp(`\\b${escapeRegex(entry.lower)}\\b`, 'i') : null;
-    const matched =
-      (candidateRegex && candidateRegex.test(entry.lower)) ||
-      (entryRegex && entryRegex.test(lower));
-    if (matched) {
-      const diff = Math.abs(entry.lower.length - lower.length);
+    const forwardMatch = Boolean(candRegex && candRegex.test(entry.phrase));
+    const entryRegex = entry.phrase.length >= 3 ? new RegExp(`\\b${escapeRegex(entry.phrase)}\\b`, 'i') : null;
+    const reverseMatch = Boolean(
+      entryRegex &&
+      entry.words.length > candWords.length / 2 &&
+      entryRegex.test(candPhrase)
+    );
+
+    if (forwardMatch || reverseMatch) {
+      const diff = Math.abs(entry.phrase.length - candPhrase.length);
       if (diff < bestScore) {
         bestScore = diff;
         bestMatch = entry.name;
@@ -369,10 +414,17 @@ export function normalizeAiVerdict(parsed, snapshot = {}, inventory = null, fall
     };
   };
 
+  const seenMatchKeys = new Set();
   const ownedMatches = Array.isArray(parsed?.ownedMatches)
     ? parsed.ownedMatches
         .map(normalizeOwnedMatchEntry)
-        .filter(Boolean)
+        .filter((entry) => {
+          if (!entry) return false;
+          const comboKey = [...entry.items].map((n) => n.toLowerCase()).sort().join('|');
+          if (seenMatchKeys.has(comboKey)) return false;
+          seenMatchKeys.add(comboKey);
+          return true;
+        })
         .slice(0, 3)
     : [];
 
