@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CATEGORIES, TONE_ORDER, TRIGGERS } from '../data/catalog.js';
 import { formatHours, formatMoney } from '../utils/format.js';
 import { Icon } from './Icon.jsx';
+import { RegretCheckInCard } from './RegretCheckInCard.jsx';
 
 export function RealityCheckTab({
   state,
@@ -9,6 +10,10 @@ export function RealityCheckTab({
   activeModel,
   goalName,
   goalTarget,
+  monthlyBudget,
+  thisMonthSpent,
+  skipStreak,
+  pendingRegretCheckIns,
   form,
   isAnalyzing,
   verdict,
@@ -19,6 +24,7 @@ export function RealityCheckTab({
   onEscalateTone,
   onLogDecision,
   onParkVerdict,
+  onRateRegret,
   onDismissOnboarding,
   onOpenSettings
 }) {
@@ -29,12 +35,20 @@ export function RealityCheckTab({
   const estimatedUses = Math.max(0, parseInt(form.itemUsesPerYear, 10) || 0);
   const costPerUse = estimatedUses > 0 && numericPrice > 0 ? numericPrice / estimatedUses : 0;
   const goalImpactPct = goalName && goalTarget > 0 && numericPrice > 0 ? (numericPrice / goalTarget) * 100 : 0;
+  const budgetAfter = monthlyBudget > 0 ? monthlyBudget - thisMonthSpent - numericPrice : null;
 
   const canEscalateTone =
     verdict && TONE_ORDER.indexOf(verdict.toneUsed || state.settings.bluntness) < TONE_ORDER.length - 1;
 
   return (
     <div className="space-y-6">
+      {/* 30-Day Regret Check-In Banner (if any bought items are 30+ days old and unrated) */}
+      <RegretCheckInCard
+        items={pendingRegretCheckIns}
+        currency={state.settings.currency}
+        onRate={onRateRegret}
+      />
+
       {/* First-visit Quick-Setup Strip */}
       {!state.onboardingDismissed && state.history.length === 0 && (
         <div className="bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -73,10 +87,17 @@ export function RealityCheckTab({
       <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200/90 dark:border-zinc-800 shadow-sm p-5 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
           <div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold uppercase tracking-wider mb-2">
-              <Icon name="flame" className="w-3.5 h-3.5" />
-              Impulse Checkpoint
-            </span>
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold uppercase tracking-wider">
+                <Icon name="flame" className="w-3.5 h-3.5" />
+                Impulse Checkpoint
+              </span>
+              {skipStreak >= 2 && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold">
+                  🔥 {skipStreak} skipped in a row
+                </span>
+              )}
+            </div>
             <h2 className="text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
               What are you tempted to buy?
             </h2>
@@ -86,7 +107,7 @@ export function RealityCheckTab({
           <button
             type="button"
             onClick={onOpenSettings}
-            title="Click to edit your hourly wage or savings goal in Settings"
+            title="Click to edit your hourly wage, monthly budget, or savings goal in Settings"
             className="bg-stone-100 dark:bg-zinc-800/80 hover:bg-stone-200/80 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 rounded-2xl px-3.5 py-2 text-right transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
           >
             <div className="text-[10px] font-bold uppercase tracking-wider text-stone-600 dark:text-zinc-400">
@@ -107,6 +128,19 @@ export function RealityCheckTab({
             {goalImpactPct > 0 && (
               <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
                 {goalImpactPct.toFixed(1)}% of {goalName}
+              </div>
+            )}
+            {monthlyBudget > 0 && (
+              <div
+                className={`text-[10px] font-bold mt-0.5 ${
+                  budgetAfter < 0
+                    ? 'text-rose-700 dark:text-rose-400'
+                    : 'text-stone-700 dark:text-zinc-300'
+                }`}
+              >
+                {budgetAfter < 0
+                  ? `Over budget by ${formatMoney(Math.abs(budgetAfter), state.settings.currency)}`
+                  : `Leaves ${formatMoney(budgetAfter, state.settings.currency)} this mo`}
               </div>
             )}
           </button>

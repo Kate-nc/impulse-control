@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { TRIGGERS } from '../data/catalog.js';
+import { REGRET_OPTIONS } from '../utils/analytics.js';
 import { formatMoney } from '../utils/format.js';
 import { Icon } from './Icon.jsx';
+import { RegretCheckInCard } from './RegretCheckInCard.jsx';
 
 export function StatsTab({
   history,
@@ -9,6 +11,11 @@ export function StatsTab({
   currency,
   goalName,
   goalTarget,
+  monthlyBudget,
+  thisMonthSpent,
+  skipStreak,
+  pendingRegretCheckIns,
+  onRateRegret,
   onDeleteHistoryItem
 }) {
   const [range, setRange] = useState('all'); // 'all' | '30d' | '7d'
@@ -34,11 +41,13 @@ export function StatsTab({
       const boughtMatching = matching.filter((h) => h.outcome === 'bought');
       const savedAmt = skippedMatching.reduce((s, h) => s + (h.price || 0), 0);
       const spentAmt = boughtMatching.reduce((s, h) => s + (h.price || 0), 0);
+      const regretCount = boughtMatching.filter((h) => h.regretRating === 'regret').length;
       return {
         ...t,
         count: matching.length,
         savedAmt,
-        spentAmt
+        spentAmt,
+        regretCount
       };
     }).sort((a, b) => b.count - a.count);
 
@@ -54,10 +63,20 @@ export function StatsTab({
     };
   }, [filteredHistory]);
 
+  const budgetPct = monthlyBudget > 0 ? Math.min(100, (thisMonthSpent / monthlyBudget) * 100) : 0;
+  const budgetLeft = monthlyBudget > 0 ? monthlyBudget - thisMonthSpent : 0;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">Saved &amp; Stats</h2>
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">Saved &amp; Stats</h2>
+          {skipStreak >= 2 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold">
+              🔥 {skipStreak} streak
+            </span>
+          )}
+        </div>
         <div className="inline-flex bg-stone-200/70 dark:bg-zinc-900 p-1 rounded-xl border border-transparent dark:border-zinc-800">
           {[
             { id: '7d', label: '7 Days' },
@@ -67,6 +86,7 @@ export function StatsTab({
             <button
               key={r.id}
               type="button"
+              aria-pressed={range === r.id}
               onClick={() => setRange(r.id)}
               className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
                 range === r.id
@@ -79,6 +99,56 @@ export function StatsTab({
           ))}
         </div>
       </div>
+
+      {/* 30-Day Regret Check-In Banner */}
+      <RegretCheckInCard items={pendingRegretCheckIns} currency={currency} onRate={onRateRegret} />
+
+      {/* Monthly Fun Money Budget Card */}
+      {monthlyBudget > 0 && (
+        <div
+          className={`bg-white dark:bg-zinc-900 rounded-3xl border p-5 space-y-2.5 ${
+            budgetLeft < 0
+              ? 'border-rose-300 dark:border-rose-800'
+              : 'border-stone-200 dark:border-zinc-800'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Icon
+                name="piggy"
+                className={`w-4 h-4 ${
+                  budgetLeft < 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-zinc-700 dark:text-zinc-300'
+                }`}
+              />
+              <span className="text-sm font-extrabold text-zinc-900 dark:text-white">
+                Monthly Fun Budget
+              </span>
+            </div>
+            <span
+              className={`text-xs font-extrabold ${
+                budgetLeft < 0
+                  ? 'text-rose-700 dark:text-rose-400'
+                  : 'text-stone-700 dark:text-zinc-300'
+              }`}
+            >
+              {formatMoney(thisMonthSpent, currency)} / {formatMoney(monthlyBudget, currency)} spent •{' '}
+              {budgetLeft < 0
+                ? `${formatMoney(Math.abs(budgetLeft), currency)} over`
+                : `${formatMoney(budgetLeft, currency)} left`}
+            </span>
+          </div>
+          <div className="w-full h-3 bg-stone-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${
+                budgetLeft < 0 ? 'bg-rose-600' : budgetPct >= 80 ? 'bg-amber-500' : 'bg-zinc-900 dark:bg-zinc-200'
+              }`}
+              style={{ width: `${budgetPct}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Savings Goal Progress Card */}
       {goalName && goalTarget > 0 && (
@@ -160,13 +230,18 @@ export function StatsTab({
                     <span className="text-zinc-900 dark:text-zinc-100">
                       {t.emoji} {t.label} ({t.count})
                     </span>
-                    <span className="flex items-center gap-2">
+                    <span className="flex flex-wrap items-center gap-2">
                       <span className="text-emerald-700 dark:text-emerald-400 font-bold">
                         Saved {formatMoney(t.savedAmt, currency)}
                       </span>
                       {t.spentAmt > 0 && (
                         <span className="text-rose-700 dark:text-rose-400 font-bold">
                           • Spent {formatMoney(t.spentAmt, currency)}
+                        </span>
+                      )}
+                      {t.regretCount > 0 && (
+                        <span className="text-amber-700 dark:text-amber-400 font-bold">
+                          • 😬 {t.regretCount} regret{t.regretCount === 1 ? '' : 's'}
                         </span>
                       )}
                     </span>
@@ -189,35 +264,68 @@ export function StatsTab({
         ) : (
           <div className="divide-y divide-stone-100 dark:divide-zinc-800">
             {filteredHistory.map((h) => (
-              <div key={h.id} className="py-3 flex items-center justify-between gap-2 text-sm">
-                <div className="min-w-0">
-                  <div className="font-bold text-zinc-900 dark:text-white truncate">{h.name}</div>
-                  <div className="text-[11px] text-stone-600 dark:text-zinc-400">
-                    {h.category} • {new Date(h.resolvedAt).toLocaleDateString()}
+              <div key={h.id} className="py-3 space-y-2 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-zinc-900 dark:text-white truncate">{h.name}</div>
+                    <div className="text-[11px] text-stone-600 dark:text-zinc-400">
+                      {h.category} • {new Date(h.resolvedAt).toLocaleDateString()}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        h.outcome === 'skipped'
+                          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300'
+                      }`}
+                    >
+                      {h.outcome === 'skipped'
+                        ? `Saved ${formatMoney(h.price, currency)}`
+                        : `Bought (${formatMoney(h.price, currency)})`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteHistoryItem(h)}
+                      title="Delete entry (can undo)"
+                      aria-label={`Delete ${h.name} from decision log`}
+                      className="p-1.5 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition"
+                    >
+                      <Icon name="trash" className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span
-                    className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                      h.outcome === 'skipped'
-                        ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
-                        : 'bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300'
-                    }`}
-                  >
-                    {h.outcome === 'skipped'
-                      ? `Saved ${formatMoney(h.price, currency)}`
-                      : `Bought (${formatMoney(h.price, currency)})`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteHistoryItem(h)}
-                    title="Delete entry (can undo)"
-                    aria-label={`Delete ${h.name} from decision log`}
-                    className="p-1.5 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition"
-                  >
-                    <Icon name="trash" className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+
+                {/* Inline Regret Check-In rating pills for bought items */}
+                {h.outcome === 'bought' && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400 mr-1">
+                      Worth it?
+                    </span>
+                    {REGRET_OPTIONS.map((opt) => {
+                      const active = h.regretRating === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onRateRegret(h.id, active ? null : opt.id)}
+                          className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border transition ${
+                            active
+                              ? opt.id === 'regret'
+                                ? 'bg-rose-600 text-white border-rose-600'
+                                : opt.id === 'worth_it'
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-zinc-900 border-zinc-800 dark:border-zinc-200'
+                              : 'bg-stone-50 dark:bg-zinc-800/70 border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          {opt.emoji} {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             ))}
           </div>

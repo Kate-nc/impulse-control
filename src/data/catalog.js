@@ -181,6 +181,7 @@ export const DEFAULT_STATE = {
     model: DEFAULT_GEMINI_MODEL,
     theme: 'light',
     goalName: '',
-    goalTarget: 0
+    goalTarget: 0,
+    monthlyBudget: 0
   }
 };

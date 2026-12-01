@@ -4,12 +4,12 @@ An anti-impulse-buying and de-influencing PWA that pauses impulse purchases usin
 
 ## Features
 
-- **Reality Check (Impulse Checkpoint):** Enter an item, price, category, shopping trigger, optional excuse, product link, and estimated uses/year. See the hours of work required, cost-per-use, and percentage of your savings goal before buying.
-- **Live Gemini AI + Smart Offline Fallback:** Bring your own free Google AI Studio API key (`aistudio.google.com/apikey`) for tailored de-influencing verdicts, DIY workarounds, and duplicate checks against your inventory—or use the built-in offline engine with no key required. Includes one-click **Roast me harder** tone escalation.
-- **Cooling-Off List:** Park tempting items for **24h**, **72h**, or **7 days** (or use **Quick 72h Pause** directly). Preserves your original excuse, AI reality check, and product link, sorts ready-to-decide items to the top, and exports `.ics` calendar reminders.
-- **What I Already Own:** Track your inventory with category filtering, search, keyword-based smart suggestions, collapsible quick-add starter packs, undoable deletes, and one-tap **+ Add to Owned** whenever you log a purchase.
-- **Saved & Stats:** Track **Money Saved**, **Spent Anyway**, **Life Reclaimed**, **Win Rate**, savings goal progress, trigger breakdowns, and an editable Decision Log across **7 Days**, **30 Days**, or **All Time**.
-- **Privacy, Offline PWA & Portability:** Everything stays in your browser's `localStorage`—no backend, no tracking, and API keys are never included in exported JSON backups. Installable to mobile Home Screens with offline caching via `public/sw.js`, **Light / Dark / System** themes, and **Merge or Replace** backup restore.
+- **Reality Check (Impulse Checkpoint):** Enter an item, price, category, shopping trigger, optional excuse, product link, and estimated uses/year. See hours of work required, cost-per-use, savings goal impact, monthly fun-money budget impact, and your active skip streak.
+- **Live Gemini AI + Smart Offline Fallback:** Bring your own free Google AI Studio API key (`aistudio.google.com/apikey`) for history-aware de-influencing verdicts (factoring in your skip streak, top trigger, monthly budget, and past category regrets), DIY workarounds, and duplicate checks against your inventory—or use the built-in offline engine with no key required. Includes one-click **Roast me harder** tone escalation.
+- **Cooling-Off List:** Park tempting items for **24h**, **72h**, or **7 days** (or use **Quick 72h Pause** directly). Preserves your original excuse, AI reality check, and product link, supports inline editing, sorts ready-to-decide items to the top, and exports `.ics` calendar reminders.
+- **What I Already Own:** Track your inventory with category filtering, search, inline editing, keyword-based smart suggestions, collapsible quick-add starter packs, undoable deletes, and one-tap **+ Add to Owned** whenever you log a purchase.
+- **Saved & Stats + 30-Day Regret Check-In:** Track **Money Saved**, **Spent Anyway**, **Life Reclaimed**, **Win Rate**, **Skip Streak**, **Monthly Fun Budget**, savings goal progress, trigger breakdowns (including regret counts), and rate purchases 30 days later (*Worth it / Meh / Regret*) across **7 Days**, **30 Days**, or **All Time**.
+- **Privacy, Offline PWA & Portability:** Everything stays in your browser's `localStorage`—no backend, no tracking, and API keys are never included in exported JSON backups. Installable to mobile Home Screens (with crisp `192px`/`512px` PNG & SVG icons) with offline caching via `public/sw.js`, **Light / Dark / System** themes, and **Merge or Replace** backup restore.
 
 ## Project Structure
 
@@ -41,9 +41,10 @@ npm install
 npm run dev
 ```
 
-To test the production bundle locally:
+To run tests and test the production bundle locally:
 
 ```bash
+npm test
 npm run build
 npm run preview
 ```
