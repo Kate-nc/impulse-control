@@ -32,6 +32,99 @@ export function parseAiJsonResponse(rawText) {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
+function escapeRegex(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function singularizeWord(word) {
+  let clean = String(word || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (clean.length > 4 && clean.endsWith('ies')) {
+    clean = `${clean.slice(0, -3)}y`;
+  } else if (clean.length > 3 && clean.endsWith('s') && !clean.endsWith('ss')) {
+    clean = clean.slice(0, -1);
+  }
+  return clean;
+}
+
+function normalizePhraseWords(str) {
+  return String(str || '')
+    .toLowerCase()
+    .split(/[^a-z0-9'-]+/)
+    .map(singularizeWord)
+    .filter(Boolean);
+}
+
+const CATEGORY_SET_LOWER = new Set(CATEGORIES.map((c) => c.toLowerCase()));
+
+function stripCandidateDecorators(str) {
+  let cleaned = String(str || '').trim();
+  const catMatch = cleaned.match(/^(.+?)\s*\(([^()]+)\)$/);
+  if (catMatch && CATEGORY_SET_LOWER.has(catMatch[2].trim().toLowerCase())) {
+    cleaned = catMatch[1].trim();
+  }
+  cleaned = cleaned.replace(/^(?:my|your|the|existing|current)\s+/i, '').trim();
+  return cleaned;
+}
+
+function buildOwnedItemLookup(inventory) {
+  if (!Array.isArray(inventory)) return null;
+  return inventory
+    .map((i) => {
+      const name = typeof i?.name === 'string' ? i.name.trim() : '';
+      const words = normalizePhraseWords(name);
+      return {
+        name,
+        lower: name.toLowerCase(),
+        words,
+        phrase: words.join(' ')
+      };
+    })
+    .filter((entry) => entry.lower.length >= 2);
+}
+
+function resolveOwnedItemName(candidate, inventoryEntries) {
+  const raw = typeof candidate === 'string' ? candidate.trim() : '';
+  if (!raw) return null;
+  if (inventoryEntries === null) return raw;
+  if (inventoryEntries.length === 0) return null;
+
+  const cleaned = stripCandidateDecorators(raw) || raw;
+  const lower = cleaned.toLowerCase();
+  const candWords = normalizePhraseWords(cleaned);
+  const candPhrase = candWords.join(' ');
+
+  // 1. Exact case-insensitive or singularized phrase match
+  const exact = inventoryEntries.find(
+    (entry) => entry.lower === lower || (candPhrase.length >= 2 && entry.phrase === candPhrase)
+  );
+  if (exact) return exact.name;
+
+  // 2. Whole-word / phrase match (handles plurals like "Pen" -> "Notebook & pens" while blocking "Pot" -> "Instant Pot")
+  const candRegex = candPhrase.length >= 3 ? new RegExp(`\\b${escapeRegex(candPhrase)}\\b`, 'i') : null;
+  let bestMatch = null;
+  let bestScore = Infinity;
+
+  for (const entry of inventoryEntries) {
+    const forwardMatch = Boolean(candRegex && candRegex.test(entry.phrase));
+    const entryRegex = entry.phrase.length >= 3 ? new RegExp(`\\b${escapeRegex(entry.phrase)}\\b`, 'i') : null;
+    const reverseMatch = Boolean(
+      entryRegex &&
+      entry.words.length > candWords.length / 2 &&
+      entryRegex.test(candPhrase)
+    );
+
+    if (forwardMatch || reverseMatch) {
+      const diff = Math.abs(entry.phrase.length - candPhrase.length);
+      if (diff < bestScore) {
+        bestScore = diff;
+        bestMatch = entry.name;
+      }
+    }
+  }
+
+  return bestMatch;
+}
+
 export function buildRealityCheckMessages({
   snapshot,
   hourlyWage,
@@ -54,18 +147,18 @@ export function buildRealityCheckMessages({
   const sameCategoryOwned = inventory.filter((i) => i.category === snapshot.category);
   const otherCategoryOwned = inventory.filter((i) => i.category !== snapshot.category);
 
-  const sameOwnedCapped = sameCategoryOwned.slice(0, 40);
+  const sameOwnedCapped = sameCategoryOwned.slice(0, 60);
   const sameCategoryOwnedText =
     sameOwnedCapped.length > 0
       ? sameOwnedCapped.map((i) => `- ${sanitizePromptText(i.name)}`).join('\n') +
-        (sameCategoryOwned.length > 40 ? `\n- (+${sameCategoryOwned.length - 40} more items)` : '')
+        (sameCategoryOwned.length > 60 ? `\n- (+${sameCategoryOwned.length - 60} more items)` : '')
       : 'None listed in this category.';
 
-  const otherOwnedCapped = otherCategoryOwned.slice(0, 40);
+  const otherOwnedCapped = otherCategoryOwned.slice(0, 100);
   const otherCategoryOwnedText =
     otherOwnedCapped.length > 0
       ? otherOwnedCapped.map((i) => `- ${sanitizePromptText(i.name)} (${i.category})`).join('\n') +
-        (otherCategoryOwned.length > 40 ? `\n- (+${otherCategoryOwned.length - 40} more items)` : '')
+        (otherCategoryOwned.length > 100 ? `\n- (+${otherCategoryOwned.length - 100} more items)` : '')
       : 'None listed.';
 
   const safeItemName = sanitizePromptText(snapshot.name);
@@ -168,23 +261,28 @@ Voice & Tone: ${toneInstruction}
 
 === DECISION RUBRIC ===
 Pick one verdictTier:
-1. "skip" (Strong Skip): Emotional/urgency trigger (boredom, stress, FOMO, aesthetic) OR weak excuse, PLUS at least one red flag (overlapping owned item, over monthly budget, high cost-per-use, big dent in savings goal, past category regret, or similar items already in Cooling-Off). Set recommendedPauseHours to 72 or 168.
+1. "skip" (Strong Skip): Emotional/urgency trigger (boredom, stress, FOMO, aesthetic) OR weak excuse, PLUS at least one red flag (overlapping owned item or strong DIY combo from inventory, over monthly budget, high cost-per-use, big dent in savings goal, past category regret, or similar items already in Cooling-Off). Set recommendedPauseHours to 72 or 168.
 2. "pause" (Pause & Test First — Default): Borderline wants, non-urgent "real problem" buys, upgrade-itis, FOMO on something plausible, or pricey items that can wait. Set recommendedPauseHours to: 24 (<1.5h work / quick sleep-on-it), 72 (standard / prove-it test / let sale expire), or 168 (>5h work / over budget / high-regret pattern).
 3. "reasonable" (Urgent / Essential Need): Strictly for genuine urgent or daily-essential needs that cannot reasonably wait (e.g., broken work/health/home staple), with NO direct duplicate in owned inventory (unless replacing a broken or depleted item) and sensible cost. Never hype the buy—guard against upsells and overpaying. Set recommendedPauseHours to 0.
 
-=== WRITING & INVENTORY RULES ===
+=== WRITING & INVENTORY DIY RULES ===
 1. Keep every field crisp and non-repetitive—do NOT repeat the same fact across fields.
 2. Work hours are already shown in the UI header. ONLY mention work hours in "realityCheck" when the time cost is a genuinely sharp deterrent; omit it for justified or modest purchases.
 3. In "realityCheck" (2-3 short sentences, max 45 words):
    - Pick the 1-2 sharpest leverage points (never recite stats like a checklist).
    - If the user wrote an excuse/note, directly stress-test its hidden assumption here.
    - If the Cooling-Off list shows similar items or high parked spend, call out the pattern.
-4. Inventory honesty ("ownedMatches" vs. "inventoryPrompt"):
-   - Check ONLY items listed under "WHAT THE USER ALREADY OWNS" for direct duplicates, upgrade-itis, or 1-2 items that combine/repurpose to cover ~80% of this job.
-   - If 1+ items genuinely fit: put them in "ownedMatches" (max 3) and set "inventoryPrompt" to "".
-   - If NOTHING listed genuinely fits: return "ownedMatches": [] (NEVER force an absurd match) and set "inventoryPrompt" to 1 short question naming 2-3 specific similar items they might own unlogged (e.g., "Do you already have a regular mouse, wrist rest, or laptop stand you haven't logged?").
-5. "freeAlternatives": 1-2 short non-owned alternatives (borrow, library, repair, secondhand, employer perk, etc.) that do NOT repeat "ownedMatches".
-6. "triggerAction" (1 concrete sentence, max 20 words) tailored to the trigger:
+4. Inventory DIY alternatives & honesty ("ownedMatches" vs. "inventoryPrompt"):
+   - First break the urge down into its underlying job-to-be-done (e.g., "organiser" -> planning tasks/schedules; "coffee machine" -> making café-style drinks at home; "laptop stand" -> raising screen height).
+   - Scan ALL items under "WHAT THE USER ALREADY OWNS" (including cross-category items!) for genuine substitutes:
+     * "combo": 2-3 owned items combined to cover ~70-80%+ of the job (e.g., ["Notebook", "Pens"] -> draw your own weekly spreads before buying an organiser; ["Electric kettle", "Milk frother"] -> brew coffee and froth warm milk for café-style lattes before buying a coffee machine).
+     * "repurpose": 1 owned item used creatively for the job (e.g., ["Unread books stack"] -> test raising your laptop height for 3 workdays; ["French press"] -> steep overnight cold brew or pump warm milk for foam).
+     * "duplicate": Direct overlap or upgrade-itis with something they already own.
+   - Every string in "items" MUST match an item listed under "WHAT THE USER ALREADY OWNS" verbatim. NEVER invent unlogged items.
+   - If 1+ genuine matches/combos fit: put up to 3 in "ownedMatches" (prioritize specific DIY combos and actionable repurposing) and set "inventoryPrompt" to "".
+   - If NOTHING listed genuinely fits: return "ownedMatches": [] (NEVER force an absurd stretch) and set "inventoryPrompt" to 1 short question naming 2-3 specific similar or DIY-combo items they might own unlogged (e.g., "Do you already have a notebook, pens, or spare binder you haven't logged?").
+5. "freeAlternatives": 1-2 short non-owned alternatives (borrow, library, repair, secondhand, employer perk, free app, etc.) that do NOT repeat "ownedMatches".
+6. "triggerAction" (1 concrete sentence, max 22 words) tailored to the trigger (if a strong "ownedMatches" DIY combo exists, you can turn testing it into the challenge without repeating "howToUse" verbatim):
    - Boredom / Stress / Aesthetic -> Immediate ${snapshot.currency}0 state-shift or non-shopping redirect today.
    - Sale / FOMO -> Urgency defuser (e.g., let the sale pass; test if you'd pay full price next week).
    - Solving a real problem -> Concrete prove-it mini-test over the pause period (or checkout guardrail if "reasonable").
@@ -196,10 +294,16 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary) matching th
   "recommendedPauseHours": 72,
   "headline": "Max 10 words, punchy bottom line",
   "realityCheck": "2-3 short sentences, max 45 words",
-  "ownedMatches": [{ "item": "Exact owned item name", "howToUse": "1 short sentence" }],
+  "ownedMatches": [
+    {
+      "items": ["Exact owned item name 1", "Exact owned item name 2"],
+      "matchType": "combo",
+      "howToUse": "1-2 short concrete sentences on how to use or combine them"
+    }
+  ],
   "inventoryPrompt": "1 short question if ownedMatches is empty, else empty string",
   "freeAlternatives": ["Short alternative 1"],
-  "triggerAction": "1 concrete sentence, max 20 words",
+  "triggerAction": "1 concrete sentence, max 22 words",
   "thirtyDayForecast": "1 short sentence, max 22 words"
 }`;
 
@@ -213,7 +317,7 @@ ${combinedContext}
 Same category (${snapshot.category}):
 ${sameCategoryOwnedText}
 
-Other categories (only use if a genuine cross-category substitute or combo exists):
+Other categories (actively check for cross-category DIY combos or repurposing):
 ${otherCategoryOwnedText}`;
 
   return { systemPrompt, userPrompt };
@@ -248,33 +352,79 @@ export function normalizeAiVerdict(parsed, snapshot = {}, inventory = null, fall
     recommendedPauseHours = (snapshot.hoursWorked || 0) > 5 ? 168 : 72;
   }
 
-  const ownedNamesLower = Array.isArray(inventory)
-    ? inventory
-        .map((i) => (typeof i?.name === 'string' ? i.name.trim().toLowerCase() : ''))
-        .filter((n) => n.length >= 2)
-    : null;
+  const inventoryEntries = buildOwnedItemLookup(inventory);
+  const validMatchTypes = new Set(['duplicate', 'combo', 'repurpose']);
 
-  const isVerifiedOwnedItem = (candidate) => {
-    if (ownedNamesLower === null) return true;
-    if (ownedNamesLower.length === 0) return false;
-    const lower = candidate.toLowerCase();
-    return ownedNamesLower.some(
-      (owned) => lower === owned || lower.includes(owned) || (lower.length >= 3 && owned.includes(lower))
-    );
+  const normalizeOwnedMatchEntry = (m) => {
+    if (typeof m === 'string') {
+      const resolved = resolveOwnedItemName(m, inventoryEntries);
+      if (!resolved) return null;
+      return { item: resolved, items: [resolved], matchType: 'duplicate', howToUse: '' };
+    }
+    if (!m || typeof m !== 'object') return null;
+
+    const howToUse = typeof m.howToUse === 'string' ? m.howToUse.trim() : '';
+    let rawItems = [];
+    if (Array.isArray(m.items)) {
+      rawItems = m.items.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean);
+    } else if (typeof m.item === 'string' && m.item.trim()) {
+      const single = m.item.trim();
+      const directMatch = resolveOwnedItemName(single, inventoryEntries);
+      if (directMatch) {
+        rawItems = [single];
+      } else if (/\s+(?:\+|&|and)\s+/i.test(single)) {
+        rawItems = single
+          .split(/\s+(?:\+|&|and)\s+/i)
+          .map((part) => part.trim())
+          .filter(Boolean);
+      } else {
+        rawItems = [single];
+      }
+    }
+
+    if (rawItems.length === 0) return null;
+
+    // All-or-nothing combo verification: every referenced item must exist in user's inventory
+    const resolvedItems = [];
+    const seen = new Set();
+    for (const candidate of rawItems) {
+      const resolved = resolveOwnedItemName(candidate, inventoryEntries);
+      if (!resolved) return null;
+      const key = resolved.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        resolvedItems.push(resolved);
+      }
+    }
+
+    if (resolvedItems.length === 0) return null;
+
+    const rawMatchType = typeof m.matchType === 'string' ? m.matchType.trim().toLowerCase() : '';
+    const matchType = validMatchTypes.has(rawMatchType)
+      ? rawMatchType
+      : resolvedItems.length >= 2
+        ? 'combo'
+        : 'duplicate';
+
+    return {
+      item: resolvedItems.join(' + '),
+      items: resolvedItems,
+      matchType,
+      howToUse
+    };
   };
 
+  const seenMatchKeys = new Set();
   const ownedMatches = Array.isArray(parsed?.ownedMatches)
     ? parsed.ownedMatches
-        .map((m) => {
-          if (typeof m === 'string') {
-            const cleaned = m.trim();
-            return cleaned ? { item: cleaned, howToUse: '' } : null;
-          }
-          const item = typeof m?.item === 'string' ? m.item.trim() : '';
-          const howToUse = typeof m?.howToUse === 'string' ? m.howToUse.trim() : '';
-          return item ? { item, howToUse } : null;
+        .map(normalizeOwnedMatchEntry)
+        .filter((entry) => {
+          if (!entry) return false;
+          const comboKey = [...entry.items].map((n) => n.toLowerCase()).sort().join('|');
+          if (seenMatchKeys.has(comboKey)) return false;
+          seenMatchKeys.add(comboKey);
+          return true;
         })
-        .filter((m) => m && isVerifiedOwnedItem(m.item))
         .slice(0, 3)
     : [];
 
@@ -352,7 +502,7 @@ export function buildInventorySuggestionMessages({
   const validCategoriesList = CATEGORIES.join(', ');
 
   const systemPrompt = `You are "Hold On.", an impulse-buying prevention app.
-The user maintains a personal inventory of items they ALREADY OWN so future reality checks can spot duplicates before they buy.
+The user maintains a personal inventory of items they ALREADY OWN so future reality checks can spot duplicates and suggest DIY alternatives using what they already have.
 
 Your task: Infer ${count} mundane, everyday companion items the user VERY LIKELY ALREADY OWNS sitting in a drawer, closet, or cupboard and simply forgot to log—based on what they already listed.
 

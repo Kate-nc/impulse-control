@@ -26,7 +26,7 @@ const PROVIDER_ADAPTERS = {
         userPrompt,
         prompt,
         temperature,
-        maxTokens: 700,
+        maxTokens: 1000,
         signal,
         timeoutMs
       });

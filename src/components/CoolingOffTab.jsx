@@ -290,10 +290,26 @@ export function CoolingOffTab({
                                 {item.verdictSummary.realityCheck && <p>{item.verdictSummary.realityCheck}</p>}
                                 {Array.isArray(item.verdictSummary.ownedMatches) &&
                                   item.verdictSummary.ownedMatches.length > 0 && (
-                                    <p>
-                                      <strong className="text-zinc-900 dark:text-white">Already owned: </strong>
-                                      {item.verdictSummary.ownedMatches.map((m) => m.item).join(', ')}
-                                    </p>
+                                    <div className="space-y-1">
+                                      <strong className="text-zinc-900 dark:text-white">Use what you own:</strong>
+                                      <ul className="space-y-1 pl-3 list-disc">
+                                        {item.verdictSummary.ownedMatches.map((m, idx) => {
+                                          const label =
+                                            Array.isArray(m?.items) && m.items.length > 0
+                                              ? m.items.join(' + ')
+                                              : m?.item || '';
+                                          if (!label) return null;
+                                          return (
+                                            <li key={`${label}-${idx}`}>
+                                              <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                                                {label}
+                                              </span>
+                                              {m?.howToUse ? ` — ${m.howToUse}` : ''}
+                                            </li>
+                                          );
+                                        })}
+                                      </ul>
+                                    </div>
                                   )}
                                 {(item.verdictSummary.triggerAction || item.verdictSummary.diyWorkaround) && (
                                   <p className="text-emerald-800 dark:text-emerald-300">

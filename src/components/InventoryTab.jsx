@@ -71,7 +71,7 @@ export function InventoryTab({
         <div>
           <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">What I Already Own</h2>
           <p className="text-xs text-stone-600 dark:text-zinc-400">
-            Build your personal inventory so the reality check can call out duplicates you already have.
+            Log what you already have—even everyday basics like pens, notebooks, or a kettle—so reality checks can spot duplicates and suggest DIY alternatives.
           </p>
         </div>
 
