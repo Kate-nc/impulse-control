@@ -1,14 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="128" fill="#18181B" />
-  <text
-    x="50%"
-    y="54%"
-    dominant-baseline="middle"
-    text-anchor="middle"
-    fill="#FAF8F5"
-    font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif"
-    font-weight="800"
-    font-size="250"
-    letter-spacing="-8"
-  >H.</text>
+  <rect width="512" height="512" rx="124" fill="#18181B" />
+  <path fill="#FAF8F5" d="M118 138h59v90h92v-90h59v236h-59v-94h-92v94h-59z" />
+  <circle cx="381" cy="344" r="32" fill="#E11D48" />
 </svg>

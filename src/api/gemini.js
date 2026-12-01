@@ -202,7 +202,11 @@ export function generateFallbackVerdict({
   inventory,
   goalName,
   goalTarget,
-  estimatedUses
+  estimatedUses,
+  monthlyBudget = 0,
+  thisMonthSpent = 0,
+  skipStreak = 0,
+  categoryRegrets = []
 }) {
   const sameCategoryOwned = inventory
     .filter((i) => i.category === category)
@@ -214,13 +218,28 @@ export function generateFallbackVerdict({
       : '';
   const costPerUseLine =
     estimatedUses > 0 ? ` At ${estimatedUses} uses/year, you're paying ${formatMoney(price / estimatedUses, currency)} per use.` : '';
+  const budgetRemaining = monthlyBudget > 0 ? monthlyBudget - thisMonthSpent - price : null;
+  const budgetLine =
+    monthlyBudget > 0
+      ? budgetRemaining < 0
+        ? ` Buying this pushes you ${formatMoney(Math.abs(budgetRemaining), currency)} over your ${formatMoney(monthlyBudget, currency)} monthly fun budget.`
+        : ` It would leave only ${formatMoney(budgetRemaining, currency)} of your ${formatMoney(monthlyBudget, currency)} monthly fun budget.`
+      : '';
+  const streakLine =
+    skipStreak >= 2 ? ` You're on a ${skipStreak}-impulse skip streak—don't break it now!` : '';
+  const regretLine =
+    categoryRegrets.length > 0
+      ? ` Remember: you already regretted buying ${categoryRegrets[0]} in ${category}.`
+      : '';
+
+  const extraContext = `${goalLine}${budgetLine}${costPerUseLine}${streakLine}${regretLine}`;
 
   const triggerRoasts = {
-    boredom: `You're not shopping because you need "${item}"—you're just bored and letting an algorithm pick your pockets for ${formatMoney(price, currency)}.${goalLine}${costPerUseLine}`,
-    stress: `A rough day makes ${formatMoney(price, currency)} feel like therapy, but "${item}" won't fix what stressed you out—it'll just leave you ${formatHours(hoursWorked)} of work poorer.${goalLine}${costPerUseLine}`,
-    fomo: `A "sale" on "${item}" isn't saving money when you weren't planning to buy it yesterday. Spending ${formatMoney(price, currency)} is still spending ${formatMoney(price, currency)}.${goalLine}${costPerUseLine}`,
-    aesthetic: `You're buying "${item}" for a fantasy version of your life that has infinite shelf space and zero clutter.${goalLine}${costPerUseLine}`,
-    problem: `Even if "${item}" solves a real annoyance, it costs ${formatHours(hoursWorked)} of your life. Prove you can't solve it with what you already own first.${goalLine}${costPerUseLine}`
+    boredom: `You're not shopping because you need "${item}"—you're just bored and letting an algorithm pick your pockets for ${formatMoney(price, currency)}.${extraContext}`,
+    stress: `A rough day makes ${formatMoney(price, currency)} feel like therapy, but "${item}" won't fix what stressed you out—it'll just leave you ${formatHours(hoursWorked)} of work poorer.${extraContext}`,
+    fomo: `A "sale" on "${item}" isn't saving money when you weren't planning to buy it yesterday. Spending ${formatMoney(price, currency)} is still spending ${formatMoney(price, currency)}.${extraContext}`,
+    aesthetic: `You're buying "${item}" for a fantasy version of your life that has infinite shelf space and zero clutter.${extraContext}`,
+    problem: `Even if "${item}" solves a real annoyance, it costs ${formatHours(hoursWorked)} of your life. Prove you can't solve it with what you already own first.${extraContext}`
   };
 
   const headlines = {

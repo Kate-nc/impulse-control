@@ -30,6 +30,9 @@ export function SettingsTab({
   const [goalTargetDraft, setGoalTargetDraft] = useState(
     state.settings.goalTarget ? String(state.settings.goalTarget) : ''
   );
+  const [monthlyBudgetDraft, setMonthlyBudgetDraft] = useState(
+    state.settings.monthlyBudget ? String(state.settings.monthlyBudget) : ''
+  );
   const [pendingImport, setPendingImport] = useState(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const fileInputRef = useRef(null);
@@ -45,6 +48,10 @@ export function SettingsTab({
   useEffect(() => {
     setGoalTargetDraft(state.settings.goalTarget ? String(state.settings.goalTarget) : '');
   }, [state.settings.goalTarget]);
+
+  useEffect(() => {
+    setMonthlyBudgetDraft(state.settings.monthlyBudget ? String(state.settings.monthlyBudget) : '');
+  }, [state.settings.monthlyBudget]);
 
   const modelOptions = useMemo(() => {
     const list = [];
@@ -200,6 +207,13 @@ export function SettingsTab({
     const valid = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
     setGoalTargetDraft(valid > 0 ? String(valid) : '');
     onUpdateSettings({ goalTarget: valid });
+  };
+
+  const commitMonthlyBudget = () => {
+    const parsed = parseFloat(monthlyBudgetDraft);
+    const valid = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    setMonthlyBudgetDraft(valid > 0 ? String(valid) : '');
+    onUpdateSettings({ monthlyBudget: valid });
   };
 
   return (
@@ -525,6 +539,41 @@ export function SettingsTab({
                 className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
               />
             </div>
+          </div>
+        </div>
+
+        {/* Monthly Fun Money Budget */}
+        <div className="pt-4 border-t border-stone-100 dark:border-zinc-800 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <Icon name="piggy" className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+            <div>
+              <label
+                htmlFor="settings-monthly-budget"
+                className="block text-xs font-bold text-stone-800 dark:text-zinc-200"
+              >
+                Monthly Fun-Money Budget (Optional)
+              </label>
+              <p className="text-[11px] text-stone-600 dark:text-zinc-400">
+                Set a guilt-free monthly spending cap for treats so you know what’s left before buying.
+              </p>
+            </div>
+          </div>
+          <div className="max-w-xs">
+            <input
+              id="settings-monthly-budget"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              value={monthlyBudgetDraft}
+              onChange={(e) => {
+                setMonthlyBudgetDraft(e.target.value);
+                const parsed = parseFloat(e.target.value);
+                onUpdateSettings({ monthlyBudget: Number.isFinite(parsed) && parsed > 0 ? parsed : 0 });
+              }}
+              onBlur={commitMonthlyBudget}
+              placeholder={`e.g. 100 (${state.settings.currency}/month)`}
+              className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+            />
           </div>
         </div>
 

@@ -12,6 +12,12 @@ import {
   generateFallbackVerdict,
   parseAiJsonResponse
 } from './api/gemini.js';
+import {
+  computeHistoryInsights,
+  getPendingRegretCheckIns,
+  mergeBackupData,
+  REGRET_OPTIONS
+} from './utils/analytics.js';
 import { formatHours, formatMoney, normalizeSafeUrl } from './utils/format.js';
 import { Icon } from './components/Icon.jsx';
 import { RealityCheckTab } from './components/RealityCheckTab.jsx';
@@ -96,6 +102,17 @@ export default function App() {
   const hourlyWage = Math.max(1, parseFloat(state.settings.hourlyWage) || 20);
   const goalName = (state.settings.goalName || '').trim();
   const goalTarget = Math.max(0, parseFloat(state.settings.goalTarget) || 0);
+  const monthlyBudget = Math.max(0, parseFloat(state.settings.monthlyBudget) || 0);
+
+  const historyInsights = useMemo(
+    () => computeHistoryInsights(state.history, itemCategory, now),
+    [state.history, itemCategory, now]
+  );
+
+  const pendingRegretCheckIns = useMemo(
+    () => getPendingRegretCheckIns(state.history, now, 30),
+    [state.history, now]
+  );
 
   // Isolated 1s timer for Cooling-Off tab only; 30s badge refresh elsewhere
   useEffect(() => {
@@ -193,6 +210,8 @@ export default function App() {
       }, 80);
     };
 
+    const insightsForCheck = computeHistoryInsights(state.history, snapshot.category);
+
     if (!activeKey) {
       await new Promise((r) => setTimeout(r, 320));
       if (controller.signal.aborted) return;
@@ -207,7 +226,11 @@ export default function App() {
         inventory: state.inventory,
         goalName,
         goalTarget,
-        estimatedUses: snapshot.estimatedUses
+        estimatedUses: snapshot.estimatedUses,
+        monthlyBudget,
+        thisMonthSpent: insightsForCheck.thisMonthSpent,
+        skipStreak: insightsForCheck.skipStreak,
+        categoryRegrets: insightsForCheck.categoryRegrets
       });
       setVerdict({ ...fallback, snapshot, toneUsed: effectiveTone });
       setIsAnalyzing(false);
@@ -231,10 +254,40 @@ export default function App() {
         ? `- User's active savings goal: "${goalName}" (${formatMoney(goalTarget, snapshot.currency)} target; this purchase equals ${((snapshot.price / goalTarget) * 100).toFixed(1)}% of their goal)`
         : '';
 
+    const budgetContext =
+      monthlyBudget > 0
+        ? `- Monthly fun-money budget: ${formatMoney(monthlyBudget, snapshot.currency)}/mo (${formatMoney(insightsForCheck.thisMonthSpent, snapshot.currency)} spent so far; buying this leaves ${formatMoney(monthlyBudget - insightsForCheck.thisMonthSpent - snapshot.price, snapshot.currency)})`
+        : '';
+
     const usesContext =
       snapshot.estimatedUses > 0
         ? `- Estimated uses per year: ${snapshot.estimatedUses} (${formatMoney(snapshot.price / snapshot.estimatedUses, snapshot.currency)} per use)`
         : '';
+
+    const streakContext =
+      insightsForCheck.skipStreak >= 2
+        ? `- Current skip streak: ${insightsForCheck.skipStreak} impulse purchases resisted in a row (encourage them not to break it!)`
+        : '';
+
+    const topTriggerContext = insightsForCheck.topTrigger
+      ? `- User's #1 historical trigger: ${insightsForCheck.topTrigger.label} (${insightsForCheck.topTrigger.count} logged, ${insightsForCheck.topTrigger.boughtCount} bought, ${insightsForCheck.topTrigger.regretCount} regretted)`
+      : '';
+
+    const categoryRegretContext =
+      insightsForCheck.categoryRegrets.length > 0
+        ? `- Past purchases in ${snapshot.category} the user REGRETTED: ${insightsForCheck.categoryRegrets.join(', ')}`
+        : '';
+
+    const personalPatternLines = [
+      usesContext,
+      goalContext,
+      budgetContext,
+      streakContext,
+      topTriggerContext,
+      categoryRegretContext
+    ]
+      .filter(Boolean)
+      .join('\n');
 
     const prompt = `You are "Hold On.", an anti-impulse-buying coach.
 Tone: ${toneInstruction}
@@ -245,8 +298,7 @@ The user is tempted to buy:
 - Category: ${snapshot.category}
 - Emotional/Shopping Trigger: ${triggerObj ? triggerObj.label : snapshot.trigger}
 ${snapshot.note ? `- User's excuse/note: "${snapshot.note}"` : ''}
-${usesContext}
-${goalContext}
+${personalPatternLines}
 
 Items the user ALREADY OWNS:
 ${ownedListText}
@@ -254,7 +306,7 @@ ${ownedListText}
 Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema:
 {
   "headline": "Short punchy 1-sentence verdict",
-  "realityCheck": "2-3 sentences calling out their specific trigger, the ${formatHours(snapshot.hoursWorked)} life-energy cost${goalName ? `, and how this delays their ${goalName} goal` : ''}",
+  "realityCheck": "2-3 sentences calling out their specific trigger, the ${formatHours(snapshot.hoursWorked)} life-energy cost, and any relevant streak, budget, goal, or past regret pattern",
   "substitutes": ["Specific item from their owned list if relevant OR common household substitute 1", "Substitute 2"],
   "diyWorkaround": "Concrete ${snapshot.currency}0 / free way to achieve the same result or scratch the itch today",
   "thirtyDayForecast": "1-2 sentences predicting where this item will be in 30 days"
@@ -303,7 +355,11 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
         inventory: state.inventory,
         goalName,
         goalTarget,
-        estimatedUses: snapshot.estimatedUses
+        estimatedUses: snapshot.estimatedUses,
+        monthlyBudget,
+        thisMonthSpent: insightsForCheck.thisMonthSpent,
+        skipStreak: insightsForCheck.skipStreak,
+        categoryRegrets: insightsForCheck.categoryRegrets
       });
       setVerdict({
         ...fallback,
@@ -347,6 +403,26 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
       ]
     }));
     showToast(`Added "${trimmed}"`, 'emerald');
+  };
+
+  const editInventoryItem = (id, patch) => {
+    const trimmed = (patch.name || '').trim();
+    if (!trimmed) return false;
+    const duplicate = state.inventory.some(
+      (i) => i.id !== id && i.name.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (duplicate) {
+      showToast(`"${trimmed}" is already in your inventory.`, 'rose');
+      return false;
+    }
+    setState((prev) => ({
+      ...prev,
+      inventory: prev.inventory.map((i) =>
+        i.id === id ? { ...i, name: trimmed, category: patch.category || i.category } : i
+      )
+    }));
+    showToast(`Updated "${trimmed}"`, 'emerald');
+    return true;
   };
 
   const removeInventoryItem = (item) => {
@@ -467,6 +543,37 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
     });
   };
 
+  const rateHistoryRegret = (id, rating) => {
+    setState((prev) => ({
+      ...prev,
+      history: prev.history.map((h) =>
+        h.id === id
+          ? { ...h, regretRating: rating || null, regretRatedAt: rating ? Date.now() : null }
+          : h
+      )
+    }));
+    if (rating) {
+      const opt = REGRET_OPTIONS.find((r) => r.id === rating);
+      showToast(`Marked as "${opt ? opt.label : rating}" — saved to your insights.`, 'emerald');
+    }
+  };
+
+  const editCoolingItem = (id, patch) => {
+    setState((prev) => ({
+      ...prev,
+      coolingList: prev.coolingList.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              ...patch,
+              hoursWorked: (Number(patch.price) || item.price) / hourlyWage
+            }
+          : item
+      )
+    }));
+    showToast(`Updated "${patch.name}"`, 'emerald');
+  };
+
   const extendCoolingItem = (id, extraHours = 24) => {
     setState((prev) => ({
       ...prev,
@@ -500,48 +607,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
   };
 
   const handleApplyImport = (parsed, mode) => {
-    setState((prev) => {
-      if (mode === 'replace') {
-        return {
-          ...prev,
-          inventory: Array.isArray(parsed.inventory) ? parsed.inventory : prev.inventory,
-          coolingList: Array.isArray(parsed.coolingList) ? parsed.coolingList : prev.coolingList,
-          history: Array.isArray(parsed.history) ? parsed.history : prev.history,
-          settings: parsed.settings
-            ? { ...DEFAULT_STATE.settings, ...prev.settings, ...parsed.settings }
-            : prev.settings
-        };
-      }
-      const existingInvNames = new Set(prev.inventory.map((i) => i.name.toLowerCase()));
-      const mergedInv = [
-        ...prev.inventory,
-        ...(Array.isArray(parsed.inventory)
-          ? parsed.inventory.filter((i) => i?.name && !existingInvNames.has(i.name.toLowerCase()))
-          : [])
-      ];
-      const existingCoolIds = new Set(prev.coolingList.map((c) => c.id));
-      const mergedCool = [
-        ...prev.coolingList,
-        ...(Array.isArray(parsed.coolingList)
-          ? parsed.coolingList.filter((c) => c?.id && !existingCoolIds.has(c.id))
-          : [])
-      ];
-      const existingHistIds = new Set(prev.history.map((h) => h.id));
-      const mergedHist = [
-        ...prev.history,
-        ...(Array.isArray(parsed.history)
-          ? parsed.history.filter((h) => h?.id && !existingHistIds.has(h.id))
-          : [])
-      ].sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0));
-
-      return {
-        ...prev,
-        inventory: mergedInv,
-        coolingList: mergedCool,
-        history: mergedHist,
-        settings: parsed.settings ? { ...prev.settings, ...parsed.settings } : prev.settings
-      };
-    });
+    setState((prev) => mergeBackupData(prev, parsed, mode, DEFAULT_STATE.settings));
     showToast(mode === 'replace' ? 'Backup restored (replaced data).' : 'Backup merged cleanly!', 'emerald');
   };
 
@@ -720,6 +786,10 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
             activeModel={activeModel}
             goalName={goalName}
             goalTarget={goalTarget}
+            monthlyBudget={monthlyBudget}
+            thisMonthSpent={historyInsights.thisMonthSpent}
+            skipStreak={historyInsights.skipStreak}
+            pendingRegretCheckIns={pendingRegretCheckIns}
             form={{
               itemName,
               setItemName,
@@ -759,6 +829,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
             }}
             onLogDecision={(outcome) => logDecision(outcome)}
             onParkVerdict={(hrs) => parkInCoolingList(hrs)}
+            onRateRegret={rateHistoryRegret}
             onDismissOnboarding={() => setState((prev) => ({ ...prev, onboardingDismissed: true }))}
             onOpenSettings={() => setActiveTab('settings')}
           />
@@ -772,6 +843,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
             currency={state.settings.currency}
             onLogDecision={logDecision}
             onExtend={extendCoolingItem}
+            onEditItem={editCoolingItem}
             onDiscard={discardCoolingItem}
             onDownloadReminder={() => showToast('Calendar reminder (.ics) downloaded!', 'emerald')}
             onGoToCheck={() => setActiveTab('check')}
@@ -782,6 +854,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
           <InventoryTab
             inventory={state.inventory}
             onAddItem={addInventoryItem}
+            onEditItem={editInventoryItem}
             onRemoveItem={removeInventoryItem}
           />
         )}
@@ -793,6 +866,11 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
             currency={state.settings.currency}
             goalName={goalName}
             goalTarget={goalTarget}
+            monthlyBudget={monthlyBudget}
+            thisMonthSpent={historyInsights.thisMonthSpent}
+            skipStreak={historyInsights.skipStreak}
+            pendingRegretCheckIns={pendingRegretCheckIns}
+            onRateRegret={rateHistoryRegret}
             onDeleteHistoryItem={deleteHistoryItem}
           />
         )}

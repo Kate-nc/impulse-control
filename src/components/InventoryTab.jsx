@@ -2,13 +2,28 @@ import { useMemo, useState } from 'react';
 import { CATEGORIES, QUICK_ADD_PACKS, SMART_ASSOCIATIONS } from '../data/catalog.js';
 import { Icon } from './Icon.jsx';
 
-export function InventoryTab({ inventory, onAddItem, onRemoveItem }) {
+export function InventoryTab({ inventory, onAddItem, onEditItem, onRemoveItem }) {
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState('Kitchen & Home');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [quickAddCategory, setQuickAddCategory] = useState('All');
   const [showQuickAdd, setShowQuickAdd] = useState(() => inventory.length < 8);
+  const [editingId, setEditingId] = useState(null);
+  const [editDraft, setEditDraft] = useState({ name: '', category: 'Other' });
+
+  const startEdit = (item) => {
+    setEditingId(item.id);
+    setEditDraft({ name: item.name, category: item.category });
+  };
+
+  const handleSaveEdit = (e, id) => {
+    e.preventDefault();
+    const cleaned = editDraft.name.trim();
+    if (!cleaned) return;
+    const ok = onEditItem(id, { name: cleaned, category: editDraft.category });
+    if (ok !== false) setEditingId(null);
+  };
 
   const filteredInventory = useMemo(() => {
     return inventory.filter((item) => {
@@ -159,20 +174,82 @@ export function InventoryTab({ inventory, onAddItem, onRemoveItem }) {
         ) : (
           <div className="divide-y divide-stone-100 dark:divide-zinc-800">
             {filteredInventory.map((item) => (
-              <div key={item.id} className="py-2.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold text-zinc-900 dark:text-white truncate">{item.name}</div>
-                  <div className="text-[11px] text-stone-600 dark:text-zinc-400">{item.category}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onRemoveItem(item)}
-                  className="p-2 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition"
-                  title="Remove item (can undo)"
-                  aria-label={`Remove ${item.name}`}
-                >
-                  <Icon name="trash" className="w-4 h-4" />
-                </button>
+              <div key={item.id} className="py-2.5">
+                {editingId === item.id ? (
+                  <form
+                    onSubmit={(e) => handleSaveEdit(e, item.id)}
+                    className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+                  >
+                    <label htmlFor={`edit-inv-name-${item.id}`} className="sr-only">
+                      Edit item name
+                    </label>
+                    <input
+                      id={`edit-inv-name-${item.id}`}
+                      type="text"
+                      required
+                      value={editDraft.name}
+                      onChange={(e) => setEditDraft((d) => ({ ...d, name: e.target.value }))}
+                      className="flex-1 px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-zinc-900 dark:text-white"
+                    />
+                    <label htmlFor={`edit-inv-cat-${item.id}`} className="sr-only">
+                      Edit item category
+                    </label>
+                    <select
+                      id={`edit-inv-cat-${item.id}`}
+                      value={editDraft.category}
+                      onChange={(e) => setEditDraft((d) => ({ ...d, category: e.target.value }))}
+                      className="px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200"
+                    >
+                      {CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        className="px-2.5 py-1.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-600 dark:text-zinc-300"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-zinc-900 dark:text-white truncate">{item.name}</div>
+                      <div className="text-[11px] text-stone-600 dark:text-zinc-400">{item.category}</div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(item)}
+                        className="p-2 text-stone-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-lg transition"
+                        title="Edit item"
+                        aria-label={`Edit ${item.name}`}
+                      >
+                        <Icon name="edit" className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveItem(item)}
+                        className="p-2 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition"
+                        title="Remove item (can undo)"
+                        aria-label={`Remove ${item.name}`}
+                      >
+                        <Icon name="trash" className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>
