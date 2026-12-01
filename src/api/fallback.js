@@ -164,8 +164,13 @@ const FUNCTIONAL_CLUSTERS = [
   },
   {
     id: 'fitness_mat',
-    terms: ['yoga mat', 'exercise mat', 'foam roller', 'jump rope', 'skipping rope'],
-    hint: 'Already covers floor workouts, cardio, and recovery.'
+    terms: ['yoga mat', 'exercise mat', 'foam roller'],
+    hint: 'Already covers floor workouts and recovery.'
+  },
+  {
+    id: 'skipping_rope',
+    terms: ['jump rope', 'skipping rope'],
+    hint: 'Already covers skipping workouts without another rope.'
   },
   {
     id: 'reading',
