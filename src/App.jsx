@@ -114,18 +114,19 @@ export default function App() {
     [state.history, now]
   );
 
-  // Isolated 1s timer for Cooling-Off tab only; 30s badge refresh elsewhere
+  // 1s clock while viewing active Cooling-Off timers; 30s clock otherwise so monthly budget & 30-day check-ins stay fresh
   useEffect(() => {
     setNow(Date.now());
-    if (activeTab !== 'cooling' || state.coolingList.length === 0) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [activeTab, state.coolingList.length]);
-
-  useEffect(() => {
-    if (activeTab === 'cooling' || state.coolingList.length === 0) return;
-    const timer = setInterval(() => setNow(Date.now()), 30000);
-    return () => clearInterval(timer);
+    const intervalMs = activeTab === 'cooling' && state.coolingList.length > 0 ? 1000 : 30000;
+    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') setNow(Date.now());
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [activeTab, state.coolingList.length]);
 
   const showToast = (msg, tone = 'dark', action = null) => {

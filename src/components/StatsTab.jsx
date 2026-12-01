@@ -86,6 +86,7 @@ export function StatsTab({
             <button
               key={r.id}
               type="button"
+              aria-pressed={range === r.id}
               onClick={() => setRange(r.id)}
               className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
                 range === r.id
@@ -307,6 +308,7 @@ export function StatsTab({
                         <button
                           key={opt.id}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => onRateRegret(h.id, active ? null : opt.id)}
                           className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border transition ${
                             active
