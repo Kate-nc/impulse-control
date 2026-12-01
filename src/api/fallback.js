@@ -139,7 +139,7 @@ const FUNCTIONAL_CLUSTERS = [
   },
   {
     id: 'gaming',
-    terms: ['controller', 'gamepad', 'console', 'switch', 'steam deck'],
+    terms: ['controller', 'gamepad', 'console', 'nintendo switch', 'steam deck'],
     hint: 'Already covers gaming sessions without extra hardware.'
   },
   {
