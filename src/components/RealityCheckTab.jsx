@@ -1,8 +1,33 @@
-import { useState } from 'react';
-import { CATEGORIES, TONE_ORDER, TRIGGERS } from '../data/catalog.js';
+import { useEffect, useState } from 'react';
+import { CATEGORIES, TRIGGERS } from '../data/catalog.js';
 import { formatHours, formatMoney } from '../utils/format.js';
 import { Icon } from './Icon.jsx';
 import { RegretCheckInCard } from './RegretCheckInCard.jsx';
+
+const VERDICT_TIER_STYLES = {
+  skip: {
+    label: 'Strong Skip',
+    badgeClass: 'bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800',
+    icon: 'flame'
+  },
+  pause: {
+    label: 'Pause & Test First',
+    badgeClass: 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800',
+    icon: 'clock'
+  },
+  reasonable: {
+    label: 'Urgent / Essential Need',
+    badgeClass: 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800',
+    icon: 'check'
+  }
+};
+
+function getTriggerActionHeading(verdictTier, trigger, currency) {
+  if (verdictTier === 'reasonable') return 'Checkout Guardrail';
+  if (trigger === 'fomo') return 'FOMO Gut-Check';
+  if (trigger === 'problem') return 'Prove-It Test';
+  return `Urge Redirect (${currency}0)`;
+}
 
 export function RealityCheckTab({
   state,
@@ -21,7 +46,7 @@ export function RealityCheckTab({
   onSubmit,
   onCancelAnalysis,
   onQuickPause,
-  onEscalateTone,
+  onAddInventoryItem,
   onLogDecision,
   onParkVerdict,
   onRateRegret,
@@ -29,6 +54,13 @@ export function RealityCheckTab({
   onOpenSettings
 }) {
   const [showExtraFields, setShowExtraFields] = useState(false);
+  const [quickOwnedDraft, setQuickOwnedDraft] = useState('');
+  const [addedOwnedNames, setAddedOwnedNames] = useState([]);
+
+  useEffect(() => {
+    setQuickOwnedDraft('');
+    setAddedOwnedNames([]);
+  }, [verdict]);
 
   const numericPrice = Math.max(0, parseFloat(form.itemPrice) || 0);
   const hoursWorked = numericPrice / hourlyWage;
@@ -37,8 +69,22 @@ export function RealityCheckTab({
   const goalImpactPct = goalName && goalTarget > 0 && numericPrice > 0 ? (numericPrice / goalTarget) * 100 : 0;
   const budgetAfter = monthlyBudget > 0 ? monthlyBudget - thisMonthSpent - numericPrice : null;
 
-  const canEscalateTone =
-    verdict && TONE_ORDER.indexOf(verdict.toneUsed || state.settings.bluntness) < TONE_ORDER.length - 1;
+  const tierMeta = verdict ? VERDICT_TIER_STYLES[verdict.verdictTier] || VERDICT_TIER_STYLES.pause : null;
+  const pauseLabel =
+    verdict?.verdictTier === 'pause' && verdict?.recommendedPauseHours
+      ? `Pause ${verdict.recommendedPauseHours === 168 ? '7d' : `${verdict.recommendedPauseHours}h`} & Test`
+      : tierMeta?.label;
+
+  const handleQuickAddOwned = (e) => {
+    e.preventDefault();
+    const cleaned = quickOwnedDraft.trim();
+    if (!cleaned || !verdict?.snapshot) return;
+    const added = onAddInventoryItem(cleaned, verdict.snapshot.category);
+    if (added) {
+      setAddedOwnedNames((prev) => [...prev, cleaned]);
+      setQuickOwnedDraft('');
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -347,25 +393,36 @@ export function RealityCheckTab({
           className="bg-white dark:bg-zinc-900 rounded-3xl border-2 border-zinc-900 dark:border-zinc-300 shadow-lg p-5 sm:p-7 space-y-5 animate-fadeIn scroll-mt-24"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-4">
-            {verdict.isOfflineFallback ? (
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition"
-              >
-                <Icon name="sparkles" className="w-3 h-3" />
-                <span>
-                  {verdict.apiError
-                    ? 'Smart Offline Fallback (Gemini Failed — Open Settings)'
-                    : 'Smart Offline Mode — Add Gemini Key in Settings'}
+            <div className="flex flex-wrap items-center gap-2">
+              {tierMeta && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold ${tierMeta.badgeClass}`}
+                >
+                  <Icon name={tierMeta.icon} className="w-3 h-3" />
+                  <span>{pauseLabel}</span>
                 </span>
-              </button>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300">
-                <Icon name="sparkles" className="w-3 h-3" />
-                <span>Live Gemini ({verdict.modelUsed || activeModel})</span>
-              </span>
-            )}
+              )}
+
+              {verdict.isOfflineFallback ? (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 hover:bg-stone-200 dark:hover:bg-zinc-700 transition"
+                >
+                  <Icon name="sparkles" className="w-3 h-3" />
+                  <span>
+                    {verdict.apiError
+                      ? 'Offline Fallback (Gemini Failed — Settings)'
+                      : 'Offline Mode — Add Key'}
+                  </span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
+                  <Icon name="sparkles" className="w-3 h-3" />
+                  <span>{verdict.modelUsed || activeModel}</span>
+                </span>
+              )}
+            </div>
 
             <div className="flex items-center gap-2 text-xs font-bold text-stone-600 dark:text-zinc-400">
               <span>
@@ -405,52 +462,112 @@ export function RealityCheckTab({
 
           <div>
             <h3 className="text-xl font-extrabold text-zinc-900 dark:text-white leading-snug">{verdict.headline}</h3>
-            <p className="mt-2.5 text-sm text-stone-700 dark:text-zinc-300 leading-relaxed">{verdict.realityCheck}</p>
+            {verdict.realityCheck && (
+              <p className="mt-2 text-sm text-stone-700 dark:text-zinc-300 leading-relaxed">{verdict.realityCheck}</p>
+            )}
           </div>
 
-          <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-stone-200/80 dark:border-zinc-700 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
-              <Icon name="box" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Use What You Already Own</span>
+          {/* Owned Inventory Matches OR Inline Reflection Prompt */}
+          {Array.isArray(verdict.ownedMatches) && verdict.ownedMatches.length > 0 ? (
+            <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-stone-200/80 dark:border-zinc-700 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
+                <Icon name="box" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Already in Your Inventory</span>
+              </div>
+              <ul className="space-y-2 text-sm text-stone-700 dark:text-zinc-300">
+                {verdict.ownedMatches.map((match, idx) => (
+                  <li key={`${match.item}-${idx}`} className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-2">
+                    <span className="inline-flex self-start shrink-0 px-2 py-0.5 rounded-lg bg-emerald-100/80 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 text-xs font-bold">
+                      {match.item}
+                    </span>
+                    {match.howToUse && <span className="text-sm leading-snug">{match.howToUse}</span>}
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul className="space-y-1.5 text-sm text-stone-700 dark:text-zinc-300">
-              {verdict.substitutes.map((sub, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">•</span>
-                  <span>{sub}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          ) : (
+            verdict.inventoryPrompt && (
+              <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-dashed border-stone-300 dark:border-zinc-700 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
+                  <Icon name="box" className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span>Check What You Already Own</span>
+                </div>
+                <p className="text-sm text-stone-700 dark:text-zinc-300 leading-snug">{verdict.inventoryPrompt}</p>
+                <form onSubmit={handleQuickAddOwned} className="flex flex-col sm:flex-row gap-2 pt-0.5">
+                  <label htmlFor="verdict-quick-owned" className="sr-only">
+                    Add a similar item you already own
+                  </label>
+                  <input
+                    id="verdict-quick-owned"
+                    type="text"
+                    value={quickOwnedDraft}
+                    onChange={(e) => setQuickOwnedDraft(e.target.value)}
+                    placeholder={`Add something you own to ${verdict.snapshot.category}...`}
+                    className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!quickOwnedDraft.trim()}
+                    className="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white disabled:opacity-40 text-white dark:text-zinc-900 text-xs font-bold transition flex items-center justify-center gap-1 shrink-0"
+                  >
+                    <Icon name="plus" className="w-3.5 h-3.5" />
+                    <span>Add to Owned</span>
+                  </button>
+                </form>
+                {addedOwnedNames.length > 0 && (
+                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    Added to Owned: {addedOwnedNames.join(', ')} — could that cover this instead?
+                  </p>
+                )}
+              </div>
+            )
+          )}
 
-          <div className="bg-emerald-50/70 dark:bg-emerald-950/40 rounded-2xl p-4 border border-emerald-200/80 dark:border-emerald-900 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
-              <Icon name="wrench" className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-              <span>{verdict.snapshot.currency}0 DIY Workaround</span>
+          {/* Free / Lower-Cost Alternatives */}
+          {Array.isArray(verdict.freeAlternatives) && verdict.freeAlternatives.length > 0 && (
+            <div className="bg-stone-50/70 dark:bg-zinc-800/40 rounded-2xl p-4 border border-stone-200/70 dark:border-zinc-800 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-stone-700 dark:text-zinc-300">
+                <Icon name="lightbulb" className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <span>Free &amp; Lower-Cost Alternatives</span>
+              </div>
+              <ul className="space-y-1.5 text-sm text-stone-700 dark:text-zinc-300">
+                {verdict.freeAlternatives.map((alt, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">•</span>
+                    <span>{alt}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <p className="text-sm text-emerald-950 dark:text-emerald-100 leading-relaxed">{verdict.diyWorkaround}</p>
-          </div>
+          )}
 
-          <div className="text-xs text-stone-700 dark:text-amber-100/90 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/60 rounded-2xl p-3.5">
-            <strong className="text-amber-950 dark:text-amber-300">30-Day Forecast: </strong>
-            {verdict.thirtyDayForecast}
-          </div>
+          {/* Trigger-Tailored Action */}
+          {verdict.triggerAction && (
+            <div className="bg-emerald-50/70 dark:bg-emerald-950/40 rounded-2xl p-4 border border-emerald-200/80 dark:border-emerald-900 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
+                <Icon name="wrench" className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                <span>
+                  {getTriggerActionHeading(
+                    verdict.verdictTier,
+                    verdict.snapshot.trigger,
+                    verdict.snapshot.currency
+                  )}
+                </span>
+              </div>
+              <p className="text-sm text-emerald-950 dark:text-emerald-100 leading-relaxed">{verdict.triggerAction}</p>
+            </div>
+          )}
+
+          {verdict.thirtyDayForecast && (
+            <div className="text-xs text-stone-700 dark:text-amber-100/90 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/60 rounded-2xl p-3.5">
+              <strong className="text-amber-950 dark:text-amber-300">30-Day Forecast: </strong>
+              {verdict.thirtyDayForecast}
+            </div>
+          )}
 
           <div className="pt-2 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-bold text-stone-600 dark:text-zinc-400 uppercase tracking-wider">
-                What’s your move?
-              </div>
-              {canEscalateTone && (
-                <button
-                  type="button"
-                  onClick={onEscalateTone}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold transition"
-                >
-                  <Icon name="flame" className="w-3 h-3" />
-                  <span>Roast me harder</span>
-                </button>
-              )}
+            <div className="text-xs font-bold text-stone-600 dark:text-zinc-400 uppercase tracking-wider">
+              What’s your move?
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
@@ -467,16 +584,22 @@ export function RealityCheckTab({
                   { label: '24h Pause', hrs: 24 },
                   { label: '72h Pause', hrs: 72 },
                   { label: '7d Pause', hrs: 168 }
-                ].map((opt) => (
-                  <button
-                    key={opt.hrs}
-                    type="button"
-                    onClick={() => onParkVerdict(opt.hrs)}
-                    className="flex-1 py-3 px-2 rounded-2xl bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 font-bold text-xs transition"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                ].map((opt) => {
+                  const isRecommended =
+                    verdict.verdictTier === 'pause' && verdict.recommendedPauseHours === opt.hrs;
+                  return (
+                    <button
+                      key={opt.hrs}
+                      type="button"
+                      onClick={() => onParkVerdict(opt.hrs)}
+                      className={`flex-1 py-3 px-2 rounded-2xl bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 font-bold text-xs transition ${
+                        isRecommended ? 'ring-2 ring-amber-400 ring-offset-2 dark:ring-offset-zinc-900' : ''
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

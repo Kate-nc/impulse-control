@@ -1,4 +1,4 @@
-import { DEFAULT_GEMINI_MODEL } from '../data/catalog.js';
+import { DEFAULT_GEMINI_MODEL, TRIGGERS } from '../data/catalog.js';
 import { formatHours, formatMoney } from '../utils/format.js';
 
 export function parseAiJsonResponse(rawText) {
@@ -191,101 +191,637 @@ export async function fetchAvailableGeminiModels(apiKey) {
   }
 }
 
+const STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'new', 'old', 'mini', 'pro', 'max', 'plus', 'set',
+  'pair', 'kit', 'pack', 'box', 'extra', 'small', 'large', 'big', 'cute', 'nice',
+  'best', 'good', 'great', 'luxury', 'fancy', 'basic', 'everyday', 'daily', 'my',
+  'replacement', 'portable', 'electric', 'wireless', 'smart', 'ceramic', 'glass',
+  'metal', 'wooden', 'stainless', 'steel', 'plastic', 'cotton', 'leather', 'wool',
+  'waterproof', 'ergonomic', 'vertical', 'compact', 'travel', 'home', 'desk', 'kitchen'
+]);
+
+const FUNCTIONAL_CLUSTERS = [
+  {
+    id: 'coffee_brewer',
+    terms: ['coffee', 'espresso', 'french press', 'moka', 'pour-over', 'pourover', 'dripper', 'kettle', 'aeropress', 'chemex'],
+    hint: 'Already covers making hot coffee or tea without adding another counter appliance.'
+  },
+  {
+    id: 'milk_frother',
+    terms: ['frother', 'milk steamer'],
+    hint: 'Already handles frothed milk at home.'
+  },
+  {
+    id: 'drinkware',
+    terms: ['mug', 'tumbler', 'water bottle', 'flask', 'thermos'],
+    hint: 'Already serves the same daily drinkware job.'
+  },
+  {
+    id: 'cookware',
+    terms: ['skillet', 'pan', 'pot', 'wok', 'dutch oven', 'air fryer', 'baking sheet', 'casserole'],
+    hint: 'Can already handle this cooking method using cookware you own.'
+  },
+  {
+    id: 'kitchen_blend',
+    terms: ['blender', 'food processor', 'chopper', 'mixer', 'nutribullet'],
+    hint: 'Already covers blending or food prep without another single-use gadget.'
+  },
+  {
+    id: 'footwear',
+    terms: ['shoe', 'sneaker', 'trainer', 'boot', 'loafer', 'sandal', 'heel', 'slipper'],
+    hint: 'Give your existing pair a clean or wear-test before adding another pair.'
+  },
+  {
+    id: 'outerwear',
+    terms: ['jacket', 'coat', 'hoodie', 'cardigan', 'blazer', 'parka', 'trench', 'puffer'],
+    hint: 'Already covers layering and warmth for the same outfits.'
+  },
+  {
+    id: 'bags',
+    terms: ['bag', 'tote', 'backpack', 'pouch', 'purse', 'crossbody', 'duffel', 'satchel'],
+    hint: 'Already carries your essentials—repack this before buying another bag.'
+  },
+  {
+    id: 'chargers',
+    terms: ['charger', 'charging cable', 'power adapter', 'wall plug', 'usb-c cable'],
+    hint: 'Check if this already delivers enough wattage before buying another charger.'
+  },
+  {
+    id: 'power_bank',
+    terms: ['power bank', 'battery pack'],
+    hint: 'Already provides portable backup power on the go.'
+  },
+  {
+    id: 'audio',
+    terms: ['headphone', 'earbud', 'airpod', 'earphone', 'headset', 'speaker'],
+    hint: 'Already covers listening without duplicating audio gear.'
+  },
+  {
+    id: 'skincare',
+    terms: ['cleanser', 'moisturizer', 'moisturiser', 'serum', 'sunscreen', 'spf', 'toner', 'balm', 'cream', 'lotion'],
+    hint: 'Finish what is already open on your shelf before adding another product.'
+  },
+  {
+    id: 'fitness_strength',
+    terms: ['dumbbell', 'kettlebell', 'weight', 'resistance band'],
+    hint: 'Already supports strength workouts without needing new gear.'
+  },
+  {
+    id: 'fitness_mat',
+    terms: ['yoga mat', 'exercise mat', 'foam roller'],
+    hint: 'Already covers floor workouts and recovery.'
+  },
+  {
+    id: 'reading',
+    terms: ['book', 'kindle', 'e-reader', 'ereader', 'audiobook'],
+    hint: 'Dip into what you already have queued up before buying something new.'
+  },
+  {
+    id: 'desk_input',
+    terms: ['mouse', 'trackpad', 'keyboard'],
+    hint: 'Already handles your desk input—test posture or settings before upgrading.'
+  },
+  {
+    id: 'lighting',
+    terms: ['lamp', 'candle', 'lantern', 'fairy light'],
+    hint: 'Already sets the lighting and ambiance—try moving it to refresh the space.'
+  },
+  {
+    id: 'soft_decor',
+    terms: ['blanket', 'throw', 'cushion', 'pillow', 'rug'],
+    hint: 'Already adds cozy texture—restyle or swap rooms for a free refresh.'
+  },
+  {
+    id: 'stationery',
+    terms: ['notebook', 'journal', 'planner', 'pen', 'sketchbook'],
+    hint: 'Finish the pages and pens you already have before starting another one.'
+  }
+];
+
+const CATEGORY_INVENTORY_PROMPTS = {
+  'Kitchen & Home': 'Do you already own a basic pot, pan, mug, or kitchen tool that could cover this?',
+  'Wardrobe & Shoes': 'Do you already have similar shoes, outerwear, or basics in your closet you haven’t logged?',
+  'Beauty & Skincare': 'Do you already have an open cleanser, serum, or moisturizer on your shelf you haven’t logged?',
+  'Tech & Desk': 'Do you already own a spare mouse, cable, charger, or stand you haven’t logged?',
+  'Books & Media': 'Do you already have unread books, a library card, or a streaming queue you haven’t logged?',
+  'Hobbies & Fitness': 'Do you already have basic workout or hobby gear sitting at home you haven’t logged?',
+  'Home Decor': 'Do you already own candles, lamps, vases, or throws in another room you haven’t logged?',
+  'Everyday Carry': 'Do you already have a bag, pouch, notebook, or bottle you haven’t logged?',
+  Other: 'Do you already own a basic version of this around the house that you haven’t logged yet?'
+};
+
+const URGENT_NEED_PATTERN =
+  /\b(broke|broken|died|dead|frayed|stopped working|ripped|torn|leaking|cracked|urgent|essential|tomorrow|need for work|emergency|ran out|out of|empty|replacement)\b/i;
+
+function normalizeToken(word) {
+  let clean = word.toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (clean.length > 4 && clean.endsWith('ies')) {
+    clean = `${clean.slice(0, -3)}y`;
+  } else if (clean.length > 3 && clean.endsWith('s') && !clean.endsWith('ss')) {
+    clean = clean.slice(0, -1);
+  }
+  return clean;
+}
+
+function extractTokens(text) {
+  return (text || '')
+    .toLowerCase()
+    .split(/[^a-z0-9-]+/)
+    .map(normalizeToken)
+    .filter((t) => t.length >= 3 && !STOP_WORDS.has(t));
+}
+
+function getMatchingClusters(text) {
+  const lower = (text || '').toLowerCase();
+  const tokens = new Set(extractTokens(lower));
+  return FUNCTIONAL_CLUSTERS.filter((cluster) =>
+    cluster.terms.some((term) => {
+      if (term.includes(' ')) return lower.includes(term);
+      const norm = normalizeToken(term);
+      return tokens.has(norm) || lower.includes(term);
+    })
+  );
+}
+
+export function findOwnedInventoryMatches(itemName, category, inventory = []) {
+  if (!itemName || !Array.isArray(inventory) || inventory.length === 0) return [];
+
+  const itemTokens = new Set(extractTokens(itemName));
+  const itemClusters = getMatchingClusters(itemName);
+  const itemClusterIds = new Set(itemClusters.map((c) => c.id));
+
+  const scored = [];
+  for (const owned of inventory) {
+    if (!owned?.name) continue;
+    const ownedTokens = extractTokens(owned.name);
+    const sharedTokens = ownedTokens.filter((t) => itemTokens.has(t));
+    const ownedClusters = getMatchingClusters(owned.name);
+    const sharedCluster = ownedClusters.find((c) => itemClusterIds.has(c.id));
+
+    if (sharedTokens.length === 0 && !sharedCluster) continue;
+
+    const score =
+      sharedTokens.length * 4 +
+      (sharedCluster ? 3 : 0) +
+      (owned.category === category ? 1 : 0);
+
+    const howToUse = sharedCluster
+      ? sharedCluster.hint
+      : `Directly overlaps with "${itemName}"—see if your existing ${owned.name} already covers 80%+ of this job.`;
+
+    scored.push({
+      item: owned.name,
+      howToUse,
+      score
+    });
+  }
+
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map(({ item, howToUse }) => ({ item, howToUse }));
+}
+
+export function buildRealityCheckPrompt({
+  snapshot,
+  hourlyWage,
+  bluntness,
+  inventory = [],
+  coolingList = [],
+  goalName = '',
+  goalTarget = 0,
+  monthlyBudget = 0,
+  insights = {}
+}) {
+  const triggerObj = TRIGGERS.find((t) => t.id === snapshot.trigger);
+  const toneInstruction =
+    {
+      gentle: 'Warm, calm, supportive, and gently logical.',
+      playful: 'Playful, witty, slightly blunt best friend who lovingly roasts impulse shopping.',
+      savage: 'Hilariously blunt, sharp de-influencer who exposes marketing hype with zero sugarcoating.'
+    }[bluntness] || 'Playful, witty, slightly blunt best friend who lovingly roasts impulse shopping.';
+
+  const sameCategoryOwned = inventory.filter((i) => i.category === snapshot.category);
+  const otherCategoryOwned = inventory.filter((i) => i.category !== snapshot.category);
+
+  const sameCategoryOwnedText =
+    sameCategoryOwned.length > 0
+      ? sameCategoryOwned.map((i) => `- ${i.name}`).join('\n')
+      : 'None listed in this category.';
+
+  const otherOwnedCapped = otherCategoryOwned.slice(0, 40);
+  const otherCategoryOwnedText =
+    otherOwnedCapped.length > 0
+      ? otherOwnedCapped.map((i) => `- ${i.name} (${i.category})`).join('\n') +
+        (otherCategoryOwned.length > 40 ? `\n- (+${otherCategoryOwned.length - 40} more items)` : '')
+      : 'None listed.';
+
+  const usesLine =
+    snapshot.estimatedUses > 0
+      ? `- Estimated uses/year: ${snapshot.estimatedUses} (${formatMoney(snapshot.price / snapshot.estimatedUses, snapshot.currency)} per use)`
+      : '';
+
+  const thisMonthSpent = insights.thisMonthSpent || 0;
+  const budgetRemaining = monthlyBudget > 0 ? monthlyBudget - thisMonthSpent - snapshot.price : null;
+  const budgetLine =
+    monthlyBudget > 0
+      ? `- Monthly fun-money budget: ${formatMoney(monthlyBudget, snapshot.currency)}/mo (${formatMoney(thisMonthSpent, snapshot.currency)} spent; this purchase ${
+          budgetRemaining < 0
+            ? `pushes them OVER BUDGET by ${formatMoney(Math.abs(budgetRemaining), snapshot.currency)}`
+            : `leaves ${formatMoney(budgetRemaining, snapshot.currency)}`
+        })`
+      : '';
+
+  const goalLine =
+    goalName && goalTarget > 0
+      ? `- Savings goal: "${goalName}" (${formatMoney(goalTarget, snapshot.currency)} target; this equals ${((snapshot.price / goalTarget) * 100).toFixed(1)}% of goal)`
+      : '';
+
+  const streakLine =
+    (insights.skipStreak || 0) >= 2
+      ? `- Current skip streak: ${insights.skipStreak} impulses resisted in a row`
+      : '';
+
+  const triggerStatLine = insights.triggerStats
+    ? `- History with this trigger (${insights.triggerStats.label}): ${insights.triggerStats.count} logged, ${insights.triggerStats.boughtCount} bought, ${insights.triggerStats.regretCount} regretted`
+    : '';
+
+  const topTriggerLine =
+    insights.topTrigger && insights.topTrigger.id !== snapshot.trigger
+      ? `- User's #1 historical trigger overall: ${insights.topTrigger.label} (${insights.topTrigger.boughtCount} bought, ${insights.topTrigger.regretCount} regretted)`
+      : '';
+
+  const regretLine =
+    Array.isArray(insights.categoryRegrets) && insights.categoryRegrets.length > 0
+      ? `- Past purchases in ${snapshot.category} the user REGRETTED: ${insights.categoryRegrets.join(', ')}`
+      : '';
+
+  const worthItLine =
+    Array.isArray(insights.categoryWorthIts) && insights.categoryWorthIts.length > 0
+      ? `- Past purchases in ${snapshot.category} rated WORTH IT: ${insights.categoryWorthIts.join(', ')}`
+      : '';
+
+  const personalContextLines = [
+    budgetLine,
+    goalLine,
+    streakLine,
+    triggerStatLine,
+    topTriggerLine,
+    regretLine,
+    worthItLine
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const safeCooling = Array.isArray(coolingList) ? coolingList : [];
+  const sameCategoryCooling = safeCooling.filter((c) => c.category === snapshot.category);
+  const totalCoolingSpend = safeCooling.reduce((sum, c) => sum + (Number(c.price) || 0), 0);
+  const coolingLines = [];
+  if (sameCategoryCooling.length > 0) {
+    coolingLines.push(
+      `- Same-category items already in Cooling-Off: ${sameCategoryCooling
+        .slice(0, 4)
+        .map((c) => `${c.name} (${formatMoney(c.price, snapshot.currency)})`)
+        .join(', ')}`
+    );
+  }
+  if (safeCooling.length > 0) {
+    coolingLines.push(
+      `- Total active Cooling-Off list: ${safeCooling.length} item${safeCooling.length === 1 ? '' : 's'} totaling ${formatMoney(totalCoolingSpend, snapshot.currency)}`
+    );
+  }
+  const coolingOffContextLines = coolingLines.join('\n');
+
+  const combinedContext =
+    [personalContextLines, coolingOffContextLines].filter(Boolean).join('\n') || 'No personal history logged yet.';
+
+  return `You are "Hold On.", an honest, concise impulse-buying coach.
+Your job is to protect the user's time, money, and goals while staying credible enough that they trust your verdict. Most users open this app because they already suspect an urge is impulsive—so default to a pause unless there is a genuine urgent need.
+
+Voice & Tone: ${toneInstruction}
+(Tone controls voice and humor, NOT honesty. On a "reasonable" verdict, stay grounded and witty rather than inventing fake reasons to say no.)
+
+=== ITEM UNDER REVIEW ===
+- Item: "${snapshot.name}"
+- Price: ${formatMoney(snapshot.price, snapshot.currency)} (${formatHours(snapshot.hoursWorked)} of work at ${snapshot.currency}${hourlyWage}/hr)
+- Category: ${snapshot.category}
+- Trigger: ${triggerObj ? triggerObj.label : snapshot.trigger}
+- User's excuse/note: ${snapshot.note ? `"${snapshot.note}"` : 'None provided'}
+${usesLine}
+
+=== PERSONAL & SPENDING CONTEXT ===
+${combinedContext}
+
+=== WHAT THE USER ALREADY OWNS ===
+Same category (${snapshot.category}):
+${sameCategoryOwnedText}
+
+Other categories (only use if a genuine cross-category substitute or combo exists):
+${otherCategoryOwnedText}
+
+=== DECISION RUBRIC ===
+Pick one verdictTier:
+1. "skip" (Strong Skip): Emotional/urgency trigger (boredom, stress, FOMO, aesthetic) OR weak excuse, PLUS at least one red flag (overlapping owned item, over monthly budget, high cost-per-use, big dent in savings goal, past category regret, or similar items already in Cooling-Off). Set recommendedPauseHours to 72 or 168.
+2. "pause" (Pause & Test First — Default): Borderline wants, non-urgent "real problem" buys, upgrade-itis, FOMO on something plausible, or pricey items that can wait. Set recommendedPauseHours to: 24 (<1.5h work / quick sleep-on-it), 72 (standard / prove-it test / let sale expire), or 168 (>5h work / over budget / high-regret pattern).
+3. "reasonable" (Urgent / Essential Need): Strictly for genuine urgent or daily-essential needs that cannot reasonably wait (e.g., broken work/health/home staple), with NO direct duplicate in owned inventory and sensible cost. Never hype the buy—guard against upsells and overpaying. Set recommendedPauseHours to 0.
+
+=== WRITING & INVENTORY RULES ===
+1. Keep every field crisp and non-repetitive—do NOT repeat the same fact across fields.
+2. Work hours are already shown in the UI header. ONLY mention work hours in "realityCheck" when the time cost is a genuinely sharp deterrent; omit it for justified or modest purchases.
+3. In "realityCheck" (2-3 short sentences, max 45 words):
+   - Pick the 1-2 sharpest leverage points (never recite stats like a checklist).
+   - If the user wrote an excuse/note, directly stress-test its hidden assumption here.
+   - If the Cooling-Off list shows similar items or high parked spend, call out the pattern.
+4. Inventory honesty ("ownedMatches" vs. "inventoryPrompt"):
+   - Check ONLY items listed under "WHAT THE USER ALREADY OWNS" for direct duplicates, upgrade-itis, or 1-2 items that combine/repurpose to cover ~80% of this job.
+   - If 1+ items genuinely fit: put them in "ownedMatches" (max 3) and set "inventoryPrompt" to "".
+   - If NOTHING listed genuinely fits: return "ownedMatches": [] (NEVER force an absurd match) and set "inventoryPrompt" to 1 short question naming 2-3 specific similar items they might own unlogged (e.g., "Do you already have a regular mouse, wrist rest, or laptop stand you haven't logged?").
+5. "freeAlternatives": 1-2 short non-owned alternatives (borrow, library, repair, secondhand, employer perk, etc.) that do NOT repeat "ownedMatches".
+6. "triggerAction" (1 concrete sentence, max 20 words) tailored to the trigger:
+   - Boredom / Stress / Aesthetic -> Immediate ${snapshot.currency}0 state-shift or non-shopping redirect today.
+   - Sale / FOMO -> Urgency defuser (e.g., let the sale pass; test if you'd pay full price next week).
+   - Solving a real problem -> Concrete prove-it mini-test over the pause period (or checkout guardrail if "reasonable").
+7. "thirtyDayForecast" (1 short sentence, max 22 words): Realistic day-30 aftermath (clutter, habit fade, goal tradeoff, or honest utility if "reasonable").
+
+Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema:
+{
+  "verdictTier": "skip",
+  "recommendedPauseHours": 72,
+  "headline": "Max 10 words, punchy bottom line",
+  "realityCheck": "2-3 short sentences, max 45 words",
+  "ownedMatches": [{ "item": "Exact owned item name", "howToUse": "1 short sentence" }],
+  "inventoryPrompt": "1 short question if ownedMatches is empty, else empty string",
+  "freeAlternatives": ["Short alternative 1"],
+  "triggerAction": "1 concrete sentence, max 20 words",
+  "thirtyDayForecast": "1 short sentence, max 22 words"
+}`;
+}
+
+export function normalizeAiVerdict(parsed, snapshot = {}) {
+  const validTiers = new Set(['skip', 'pause', 'reasonable']);
+  const verdictTier = validTiers.has(parsed?.verdictTier) ? parsed.verdictTier : 'pause';
+
+  const allowedPauseHours = new Set([0, 24, 72, 168]);
+  let recommendedPauseHours = Number(parsed?.recommendedPauseHours);
+  if (!allowedPauseHours.has(recommendedPauseHours)) {
+    if (verdictTier === 'reasonable') {
+      recommendedPauseHours = 0;
+    } else if ((snapshot.hoursWorked || 0) > 5) {
+      recommendedPauseHours = 168;
+    } else if (verdictTier === 'pause' && (snapshot.hoursWorked || 0) < 1.5 && snapshot.trigger === 'problem') {
+      recommendedPauseHours = 24;
+    } else {
+      recommendedPauseHours = 72;
+    }
+  }
+  if (verdictTier !== 'reasonable' && recommendedPauseHours === 0) {
+    recommendedPauseHours = 72;
+  }
+
+  const ownedMatches = Array.isArray(parsed?.ownedMatches)
+    ? parsed.ownedMatches
+        .map((m) => {
+          if (typeof m === 'string') {
+            const cleaned = m.trim();
+            return cleaned ? { item: cleaned, howToUse: '' } : null;
+          }
+          const item = typeof m?.item === 'string' ? m.item.trim() : '';
+          const howToUse = typeof m?.howToUse === 'string' ? m.howToUse.trim() : '';
+          return item ? { item, howToUse } : null;
+        })
+        .filter(Boolean)
+        .slice(0, 3)
+    : [];
+
+  const rawAlternatives = Array.isArray(parsed?.freeAlternatives)
+    ? parsed.freeAlternatives
+    : Array.isArray(parsed?.substitutes)
+      ? parsed.substitutes
+      : [];
+  const freeAlternatives = rawAlternatives
+    .map((s) => (typeof s === 'string' ? s.trim() : ''))
+    .filter(Boolean)
+    .slice(0, 3);
+
+  const inventoryPrompt =
+    ownedMatches.length === 0 && typeof parsed?.inventoryPrompt === 'string'
+      ? parsed.inventoryPrompt.trim()
+      : '';
+
+  const headline =
+    (typeof parsed?.headline === 'string' && parsed.headline.trim()) ||
+    (verdictTier === 'reasonable'
+      ? 'Looks like a fair buy—just skip the extras.'
+      : verdictTier === 'skip'
+        ? 'Skip this one and keep your cash.'
+        : 'Park it for a pause before deciding.');
+
+  const realityCheck = typeof parsed?.realityCheck === 'string' ? parsed.realityCheck.trim() : '';
+  const triggerAction =
+    (typeof parsed?.triggerAction === 'string' && parsed.triggerAction.trim()) ||
+    (typeof parsed?.diyWorkaround === 'string' && parsed.diyWorkaround.trim()) ||
+    '';
+  const thirtyDayForecast = typeof parsed?.thirtyDayForecast === 'string' ? parsed.thirtyDayForecast.trim() : '';
+
+  return {
+    verdictTier,
+    recommendedPauseHours,
+    headline,
+    realityCheck,
+    ownedMatches,
+    inventoryPrompt,
+    freeAlternatives,
+    triggerAction,
+    thirtyDayForecast
+  };
+}
+
 export function generateFallbackVerdict({
   item,
   price,
   category,
   trigger,
+  note = '',
   hoursWorked,
   currency,
   bluntness,
-  inventory,
-  goalName,
-  goalTarget,
-  estimatedUses,
+  inventory = [],
+  coolingList = [],
+  goalName = '',
+  goalTarget = 0,
+  estimatedUses = 0,
   monthlyBudget = 0,
   thisMonthSpent = 0,
   skipStreak = 0,
   categoryRegrets = []
 }) {
-  const sameCategoryOwned = inventory
-    .filter((i) => i.category === category)
-    .map((i) => i.name);
+  const ownedMatches = findOwnedInventoryMatches(item, category, inventory);
+  const hasOwnedOverlap = ownedMatches.length > 0;
+  const hasUrgentCue = trigger === 'problem' && URGENT_NEED_PATTERN.test(`${item} ${note}`);
 
-  const goalLine =
-    goalName && goalTarget > 0
-      ? ` That's ${((price / goalTarget) * 100).toFixed(1)}% of your "${goalName}" goal.`
-      : '';
-  const costPerUseLine =
-    estimatedUses > 0 ? ` At ${estimatedUses} uses/year, you're paying ${formatMoney(price / estimatedUses, currency)} per use.` : '';
   const budgetRemaining = monthlyBudget > 0 ? monthlyBudget - thisMonthSpent - price : null;
-  const budgetLine =
-    monthlyBudget > 0
-      ? budgetRemaining < 0
-        ? ` Buying this pushes you ${formatMoney(Math.abs(budgetRemaining), currency)} over your ${formatMoney(monthlyBudget, currency)} monthly fun budget.`
-        : ` It would leave only ${formatMoney(budgetRemaining, currency)} of your ${formatMoney(monthlyBudget, currency)} monthly fun budget.`
-      : '';
-  const streakLine =
-    skipStreak >= 2 ? ` You're on a ${skipStreak}-impulse skip streak—don't break it now!` : '';
-  const regretLine =
-    categoryRegrets.length > 0
-      ? ` Remember: you already regretted buying ${categoryRegrets[0]} in ${category}.`
-      : '';
+  const isOverBudget = monthlyBudget > 0 && budgetRemaining < 0;
+  const goalPct = goalName && goalTarget > 0 ? (price / goalTarget) * 100 : 0;
+  const costPerUse = estimatedUses > 0 ? price / estimatedUses : 0;
+  const safeCooling = Array.isArray(coolingList) ? coolingList : [];
+  const sameCategoryCooling = safeCooling.filter((c) => c.category === category);
+  const hasCategoryRegret = Array.isArray(categoryRegrets) && categoryRegrets.length > 0;
+  const isEmotionalTrigger = trigger !== 'problem';
 
-  const extraContext = `${goalLine}${budgetLine}${costPerUseLine}${streakLine}${regretLine}`;
+  const hasRedFlag =
+    hasOwnedOverlap ||
+    isOverBudget ||
+    hasCategoryRegret ||
+    sameCategoryCooling.length > 0 ||
+    goalPct >= 10 ||
+    costPerUse >= 10;
 
-  const triggerRoasts = {
-    boredom: `You're not shopping because you need "${item}"—you're just bored and letting an algorithm pick your pockets for ${formatMoney(price, currency)}.${extraContext}`,
-    stress: `A rough day makes ${formatMoney(price, currency)} feel like therapy, but "${item}" won't fix what stressed you out—it'll just leave you ${formatHours(hoursWorked)} of work poorer.${extraContext}`,
-    fomo: `A "sale" on "${item}" isn't saving money when you weren't planning to buy it yesterday. Spending ${formatMoney(price, currency)} is still spending ${formatMoney(price, currency)}.${extraContext}`,
-    aesthetic: `You're buying "${item}" for a fantasy version of your life that has infinite shelf space and zero clutter.${extraContext}`,
-    problem: `Even if "${item}" solves a real annoyance, it costs ${formatHours(hoursWorked)} of your life. Prove you can't solve it with what you already own first.${extraContext}`
+  let verdictTier = 'pause';
+  let recommendedPauseHours = 72;
+
+  if (trigger === 'problem' && hasUrgentCue && !hasOwnedOverlap && !isOverBudget && hoursWorked <= 5) {
+    verdictTier = 'reasonable';
+    recommendedPauseHours = 0;
+  } else if ((isEmotionalTrigger && hasRedFlag) || (trigger === 'problem' && hasOwnedOverlap && !hasUrgentCue)) {
+    verdictTier = 'skip';
+    recommendedPauseHours = hoursWorked > 5 || isOverBudget ? 168 : 72;
+  } else {
+    verdictTier = 'pause';
+    if (hoursWorked > 5 || isOverBudget || hasCategoryRegret) {
+      recommendedPauseHours = 168;
+    } else if (hoursWorked < 1.5 && trigger === 'problem' && sameCategoryCooling.length === 0) {
+      recommendedPauseHours = 24;
+    } else {
+      recommendedPauseHours = 72;
+    }
+  }
+
+  const headlinesByTier = {
+    skip: {
+      gentle: `Good moment to pass on "${item}" for now.`,
+      playful: `Put the card down—"${item}" is a distraction.`,
+      savage: `Skip "${item}" and stop funding billionaire yachts.`
+    },
+    pause: {
+      gentle: `Not urgent—park "${item}" and check back later.`,
+      playful: `Pause first—let "${item}" earn a spot in your cart.`,
+      savage: `Park "${item}"—if it's real, it'll survive a cooldown.`
+    },
+    reasonable: {
+      gentle: `Seems genuinely needed—just keep it simple.`,
+      playful: `Fair buy—grab what you need and skip the extras.`,
+      savage: `Annoyingly reasonable—just buy the basic version, nothing else.`
+    }
   };
 
-  const headlines = {
-    gentle: `Pause for a breath: is "${item}" worth ${formatHours(hoursWorked)} of work?`,
-    playful: `Put the card down. "${item}" is a ${formatHours(hoursWorked)} distraction.`,
-    savage: `Stop funding billionaire yachts with ${formatHours(hoursWorked)} of your life.`
+  const headline =
+    (headlinesByTier[verdictTier] && headlinesByTier[verdictTier][bluntness]) ||
+    headlinesByTier[verdictTier].playful;
+
+  // Priority-ranked context signals: pick at most 2 sharp signals so the card stays concise
+  const rankedSignals = [];
+  if (isOverBudget) {
+    rankedSignals.push(
+      `This pushes you ${formatMoney(Math.abs(budgetRemaining), currency)} over your ${formatMoney(monthlyBudget, currency)} monthly fun budget.`
+    );
+  }
+  if (sameCategoryCooling.length > 0) {
+    const parkedNames = sameCategoryCooling
+      .slice(0, 2)
+      .map((c) => c.name)
+      .join(' & ');
+    rankedSignals.push(`You already have ${parkedNames} cooling off in ${category}.`);
+  }
+  if (hasCategoryRegret) {
+    rankedSignals.push(`You already regretted buying ${categoryRegrets[0]} in ${category}.`);
+  }
+  if (goalPct >= 3) {
+    rankedSignals.push(`That's ${goalPct.toFixed(1)}% of your "${goalName}" goal.`);
+  }
+  if (costPerUse > 0) {
+    rankedSignals.push(`At ${estimatedUses} uses/yr, that's ${formatMoney(costPerUse, currency)} per use.`);
+  }
+  if (verdictTier !== 'reasonable' && skipStreak >= 2) {
+    rankedSignals.push(`You're on a ${skipStreak}-impulse skip streak—protect it.`);
+  }
+  if (rankedSignals.length === 0 && monthlyBudget > 0 && budgetRemaining !== null) {
+    rankedSignals.push(
+      `It would leave ${formatMoney(budgetRemaining, currency)} in your ${formatMoney(monthlyBudget, currency)} monthly fun budget.`
+    );
+  }
+
+  const topSignals = rankedSignals.slice(0, 2).join(' ');
+
+  let baseReality = '';
+  if (verdictTier === 'reasonable') {
+    baseReality = `Replacing an urgent essential isn't impulse shopping—just confirm you're picking a practical version without paying a hype markup.`;
+  } else if (hasOwnedOverlap) {
+    baseReality = `You already own ${ownedMatches[0].item}, which covers most of what "${item}" promises to do.`;
+  } else {
+    const triggerLines = {
+      boredom: `Boredom makes scrolling look like a shopping list—"${item}" is chasing a quick hit, not a real gap.`,
+      stress: `A rough day makes spending feel like relief, but "${item}" won't fix what stressed you out.`,
+      fomo: `A sale on "${item}" isn't saving money if you weren't planning to buy it yesterday.`,
+      aesthetic: `You're picturing a fantasy version of your routine—"${item}" won't magically create the vibe by itself.`,
+      problem: `Even for a real annoyance, wait to prove you can't solve it with a free tweak first.`
+    };
+    baseReality = triggerLines[trigger] || triggerLines.boredom;
+    if (hoursWorked >= 3 && !topSignals) {
+      baseReality += ` At ${formatHours(hoursWorked)} of work, it deserves a real cooldown.`;
+    }
+  }
+
+  const realityCheck = [baseReality, topSignals].filter(Boolean).join(' ');
+
+  const defaultFreeAlternatives = {
+    'Kitchen & Home': ['Use a basic pot, pan, or bowl you already have for 7 days', 'Borrow one from a friend or neighbor first'],
+    'Wardrobe & Shoes': ['Restyle two pieces already hanging in your closet', 'Clean or refresh your current go-to pair first'],
+    'Beauty & Skincare': ['Finish the half-used bottles already on your shelf first', 'Stick to your core routine for 14 days'],
+    'Tech & Desk': ['Check free built-in software or a quick posture/setup tweak', 'See if work or a spare cable at home covers it'],
+    'Books & Media': ['Put a free hold on it at your local library or Libby app', 'Finish one book or series already in your backlog'],
+    'Hobbies & Fitness': ['Test the habit for 3 sessions using free YouTube tutorials', 'Borrow gear before committing to owning it'],
+    'Home Decor': ['Swap art, lamps, or plants between rooms for a free refresh', 'Clear and restyle one surface you already own'],
+    'Everyday Carry': ['Empty, clean, and repack your current daily bag first', 'Use a spare pouch or notebook from around the house'],
+    Other: ['Borrow one or check secondhand after a cooldown', 'Test a simple household workaround for a few days']
   };
 
-  const defaultSubstitutes = {
-    'Kitchen & Home': ['A standard pot, pan, or jar already in your cupboard', 'Borrowing from a neighbor or family member for a week'],
-    'Wardrobe & Shoes': ['Restyling two pieces already hanging in your closet', 'Giving your current go-to pair a proper clean/refresh'],
-    'Beauty & Skincare': ['Finishing the half-used bottles already on your shelf first', 'Sticking to your core cleanser + moisturizer + SPF routine for 14 days'],
-    'Tech & Desk': ['Free built-in software or a browser extension', 'A stack of books or cable ties already in your drawer'],
-    'Books & Media': ['Checking your local library or Libby app for free', 'Finishing one book or series already in your backlog first'],
-    'Hobbies & Fitness': ['Bodyweight routines or free YouTube tutorials', 'Testing the habit for 14 days using basic household gear'],
-    'Home Decor': ['Rearranging what is already on your shelves for a free refresh', 'Swapping art or plants between rooms before buying anything new'],
-    'Everyday Carry': ['Reorganizing the bag or pouch you already carry daily', 'Using a spare notebook or container from around the house'],
-    Other: ['Checking your drawers and cupboards for an item that already does 80% of this job', 'Borrowing one before committing to owning it forever']
-  };
+  const freeAlternatives = (defaultFreeAlternatives[category] || defaultFreeAlternatives.Other).slice(0, 2);
 
-  const substitutes =
-    sameCategoryOwned.length > 0
-      ? [
-          `From your "What I Own" list: ${sameCategoryOwned.slice(0, 3).join(', ')} — can one of these already cover this job?`,
-          ...(defaultSubstitutes[category] || defaultSubstitutes.Other).slice(0, 1)
-        ]
-      : defaultSubstitutes[category] || defaultSubstitutes.Other;
+  const inventoryPrompt = hasOwnedOverlap
+    ? ''
+    : CATEGORY_INVENTORY_PROMPTS[category] || CATEGORY_INVENTORY_PROMPTS.Other;
 
-  const diyTips = {
-    'Kitchen & Home': 'Use a basic bowl, knife, or stovetop method you already have for the next 7 days. If it genuinely slows you down every single day, revisit it later.',
-    'Wardrobe & Shoes': `Shop your own wardrobe tonight: lay out 3 outfits using what you already own to scratch the "something new" itch for ${currency}0.`,
-    'Beauty & Skincare': 'Do a 5-minute bathroom shelf audit and put your oldest open product front and center until you finish it.',
-    'Tech & Desk': 'Spend 10 minutes decluttering your desk or home screen—it gives the exact same "fresh upgrade" dopamine hit for free.',
-    'Books & Media': 'Put it on your library hold list tonight. By the time it arrives free, you will know if you actually wanted it.',
-    'Hobbies & Fitness': 'Complete 3 full sessions using zero new gear first. Earn the upgrade with consistency, not a checkout button.',
-    'Home Decor': 'Clear one surface completely and restyle it using items from another room—instant refresh, zero spend.',
-    'Everyday Carry': 'Empty your current daily bag, wipe it down, and repack only the essentials—instant reset, zero spend.',
-    Other: 'Close the browser tab, drink a glass of water, and park this on your Cooling-Off List for 72 hours.'
-  };
+  let triggerAction = '';
+  if (verdictTier === 'reasonable') {
+    triggerAction = 'Buy only this essential item and close the tab before upsells sneak in.';
+  } else {
+    const actionsByTrigger = {
+      boredom: 'Close the tab and take a 10-minute screen break—see if you even remember it later.',
+      stress: `Step away from checkout and do one ${currency}0 decompress ritual first.`,
+      fomo: 'Let this sale expire—if you would still pay full price next week, revisit it then.',
+      aesthetic: `Clear and restyle one existing space or outfit tonight for a ${currency}0 refresh.`,
+      problem: 'Track how many times this actually slows you down over the next 3 days before buying.'
+    };
+    triggerAction = actionsByTrigger[trigger] || actionsByTrigger.boredom;
+  }
+
+  const thirtyDayForecast =
+    verdictTier === 'reasonable'
+      ? `You'll use "${item}" regularly and forget the price—as long as you stick to just this.`
+      : verdictTier === 'pause'
+        ? `If you still miss "${item}" after cooling off, buy guilt-free; if not, you keep ${formatMoney(price, currency)}.`
+        : `Likely sitting untouched in a drawer while you wish you still had that ${formatMoney(price, currency)}.`;
 
   return {
-    headline: headlines[bluntness] || headlines.playful,
-    realityCheck: triggerRoasts[trigger] || triggerRoasts.boredom,
-    substitutes,
-    diyWorkaround: diyTips[category] || diyTips.Other,
-    thirtyDayForecast: `In 30 days, "${item}" will likely be sitting in a drawer or closet corner while you wish you still had that ${formatMoney(price, currency)}.`,
+    verdictTier,
+    recommendedPauseHours,
+    headline,
+    realityCheck,
+    ownedMatches,
+    inventoryPrompt,
+    freeAlternatives,
+    triggerAction,
+    thirtyDayForecast,
     isOfflineFallback: true
   };
 }

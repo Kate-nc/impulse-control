@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildRealityCheckPrompt,
   extractGeminiErrorInfo,
   extractGeminiResponseText,
+  findOwnedInventoryMatches,
   generateFallbackVerdict,
+  normalizeAiVerdict,
   parseAiJsonResponse
 } from '../src/api/gemini.js';
 import {
@@ -73,7 +76,90 @@ describe('Gemini response and error parsing', () => {
     expect(info.hint).toContain('Detect Available Models');
   });
 
-  it('includes budget, streak, and regret context in offline fallback verdict', () => {
+  it('builds a structured prompt with split inventory, cooling-off context, and excuse', () => {
+    const prompt = buildRealityCheckPrompt({
+      snapshot: {
+        name: 'Ceramic pour-over coffee set',
+        price: 68,
+        category: 'Kitchen & Home',
+        trigger: 'aesthetic',
+        note: 'Matches my kitchen vibe',
+        estimatedUses: 0,
+        hoursWorked: 3.4,
+        currency: '£'
+      },
+      hourlyWage: 20,
+      bluntness: 'playful',
+      inventory: [
+        { name: 'French press', category: 'Kitchen & Home' },
+        { name: 'Reusable water bottle', category: 'Everyday Carry' }
+      ],
+      coolingList: [{ name: 'Electric milk frother', price: 35, category: 'Kitchen & Home' }],
+      goalName: 'Japan Trip',
+      goalTarget: 2000,
+      monthlyBudget: 100,
+      insights: {
+        thisMonthSpent: 20,
+        skipStreak: 3,
+        categoryRegrets: ['Waffle Maker'],
+        categoryWorthIts: ['Cast iron skillet'],
+        triggerStats: { id: 'aesthetic', label: 'Aesthetic envy', count: 4, boughtCount: 2, regretCount: 1 }
+      }
+    });
+
+    expect(prompt).toContain('Same category (Kitchen & Home):\n- French press');
+    expect(prompt).toContain('Other categories');
+    expect(prompt).toContain('- Reusable water bottle (Everyday Carry)');
+    expect(prompt).toContain('Same-category items already in Cooling-Off: Electric milk frother (£35)');
+    expect(prompt).toContain('User\'s excuse/note: "Matches my kitchen vibe"');
+    expect(prompt).toContain('rated WORTH IT: Cast iron skillet');
+    expect(prompt).toContain('ONLY mention work hours in "realityCheck"');
+  });
+
+  it('normalizes AI verdicts safely and clears inventoryPrompt when ownedMatches exist', () => {
+    const normalized = normalizeAiVerdict(
+      {
+        verdictTier: 'invalid_tier',
+        recommendedPauseHours: 999,
+        headline: 'Park it first',
+        realityCheck: 'Give it a few days.',
+        ownedMatches: [{ item: 'French press', howToUse: 'Makes coffee already.' }],
+        inventoryPrompt: 'Should be cleared because ownedMatches is non-empty',
+        freeAlternatives: ['Restyle your counter'],
+        triggerAction: 'Make coffee phone-free tomorrow.',
+        thirtyDayForecast: 'Still using your French press.'
+      },
+      { hoursWorked: 2, trigger: 'aesthetic' }
+    );
+
+    expect(normalized.verdictTier).toBe('pause');
+    expect(normalized.recommendedPauseHours).toBe(72);
+    expect(normalized.ownedMatches).toEqual([{ item: 'French press', howToUse: 'Makes coffee already.' }]);
+    expect(normalized.inventoryPrompt).toBe('');
+  });
+
+  it('matches genuine functional inventory overlaps without forcing unrelated same-category items', () => {
+    const coffeeMatches = findOwnedInventoryMatches('Ceramic pour-over coffee dripper', 'Kitchen & Home', [
+      { name: 'French press', category: 'Kitchen & Home' },
+      { name: 'Electric kettle', category: 'Kitchen & Home' },
+      { name: 'Baking sheet', category: 'Kitchen & Home' }
+    ]);
+    expect(coffeeMatches.map((m) => m.item)).toEqual(['French press', 'Electric kettle']);
+
+    const mouseMatches = findOwnedInventoryMatches('Ergonomic vertical mouse', 'Tech & Desk', [
+      { name: 'Laptop', category: 'Tech & Desk' },
+      { name: 'Desk lamp', category: 'Tech & Desk' },
+      { name: 'USB-C hub', category: 'Tech & Desk' }
+    ]);
+    expect(mouseMatches).toEqual([]);
+
+    const chargerMatches = findOwnedInventoryMatches('Replacement laptop charger', 'Tech & Desk', [
+      { name: 'Portable power bank', category: 'Tech & Desk' }
+    ]);
+    expect(chargerMatches).toEqual([]);
+  });
+
+  it('returns Strong Skip with top-2 prioritized signals and cooling-off awareness in offline mode', () => {
     const verdict = generateFallbackVerdict({
       item: 'Luxury Mug',
       price: 50,
@@ -83,6 +169,7 @@ describe('Gemini response and error parsing', () => {
       currency: '£',
       bluntness: 'playful',
       inventory: [],
+      coolingList: [{ name: 'Milk Frother', price: 35, category: 'Kitchen & Home' }],
       goalName: 'Japan Trip',
       goalTarget: 1000,
       estimatedUses: 10,
@@ -91,10 +178,51 @@ describe('Gemini response and error parsing', () => {
       skipStreak: 3,
       categoryRegrets: ['Waffle Maker']
     });
-    expect(verdict.realityCheck).toContain('5.0%');
+
+    expect(verdict.verdictTier).toBe('skip');
+    expect(verdict.recommendedPauseHours).toBe(168);
     expect(verdict.realityCheck).toContain('£20 over');
-    expect(verdict.realityCheck).toContain('3-impulse skip streak');
-    expect(verdict.realityCheck).toContain('Waffle Maker');
+    expect(verdict.realityCheck).toContain('Milk Frother');
+    // Keeps realityCheck concise by capping appended signals to top 2
+    expect(verdict.realityCheck).not.toContain('3-impulse skip streak');
+    expect(verdict.ownedMatches).toEqual([]);
+    expect(verdict.inventoryPrompt.length).toBeGreaterThan(10);
+  });
+
+  it('defaults non-urgent real problems without duplicates to Pause and urgent replacements to Reasonable', () => {
+    const pauseVerdict = generateFallbackVerdict({
+      item: 'Ergonomic vertical mouse',
+      price: 85,
+      category: 'Tech & Desk',
+      trigger: 'problem',
+      note: 'Wrist has been aching slightly after long workdays',
+      hoursWorked: 4.25,
+      currency: '£',
+      bluntness: 'playful',
+      inventory: [{ name: 'Desk lamp', category: 'Tech & Desk' }],
+      monthlyBudget: 120,
+      thisMonthSpent: 20
+    });
+    expect(pauseVerdict.verdictTier).toBe('pause');
+    expect(pauseVerdict.recommendedPauseHours).toBe(72);
+    expect(pauseVerdict.ownedMatches).toEqual([]);
+    expect(pauseVerdict.inventoryPrompt).toContain('mouse');
+
+    const urgentVerdict = generateFallbackVerdict({
+      item: 'Replacement laptop charger',
+      price: 28,
+      category: 'Tech & Desk',
+      trigger: 'problem',
+      note: 'My charger cable frayed and died, need for work tomorrow',
+      hoursWorked: 1.4,
+      currency: '£',
+      bluntness: 'playful',
+      inventory: [{ name: 'Portable power bank', category: 'Tech & Desk' }],
+      monthlyBudget: 120,
+      thisMonthSpent: 20
+    });
+    expect(urgentVerdict.verdictTier).toBe('reasonable');
+    expect(urgentVerdict.recommendedPauseHours).toBe(0);
   });
 });
 
@@ -131,15 +259,19 @@ describe('behavioral analytics and backup merge', () => {
     expect(pending.map((p) => p.id)).toEqual(['old-unrated']);
   });
 
-  it('surfaces category regrets and top trigger in history insights', () => {
+  it('surfaces category regrets, worth-its, and trigger stats in history insights', () => {
     const history = [
       { id: '1', name: 'Gadget A', category: 'Tech & Desk', trigger: 'fomo', outcome: 'bought', regretRating: 'regret', price: 80, resolvedAt: now - 32 * day },
-      { id: '2', name: 'Gadget B', category: 'Tech & Desk', trigger: 'fomo', outcome: 'skipped', price: 50, resolvedAt: now - 1 * day }
+      { id: '2', name: 'Gadget B', category: 'Tech & Desk', trigger: 'fomo', outcome: 'skipped', price: 50, resolvedAt: now - 1 * day },
+      { id: '3', name: 'USB-C Hub', category: 'Tech & Desk', trigger: 'problem', outcome: 'bought', regretRating: 'worth_it', price: 35, resolvedAt: now - 40 * day }
     ];
-    const insights = computeHistoryInsights(history, 'Tech & Desk', now);
+    const insights = computeHistoryInsights(history, 'Tech & Desk', now, 'problem');
     expect(insights.skipStreak).toBe(1);
     expect(insights.categoryRegrets).toEqual(['Gadget A']);
+    expect(insights.categoryWorthIts).toEqual(['USB-C Hub']);
     expect(insights.topTrigger?.id).toBe('fomo');
+    expect(insights.triggerStats?.id).toBe('problem');
+    expect(insights.triggerStats?.boughtCount).toBe(1);
   });
 
   it('merges backups without duplicating existing records', () => {
