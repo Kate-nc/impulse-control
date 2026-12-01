@@ -1,0 +1,857 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_STATE,
+  STORAGE_KEY,
+  TONE_ORDER,
+  TRIGGERS
+} from './data/catalog.js';
+import {
+  callGeminiGenerateContent,
+  extractGeminiResponseText,
+  generateFallbackVerdict,
+  parseAiJsonResponse
+} from './api/gemini.js';
+import { formatHours, formatMoney, normalizeSafeUrl } from './utils/format.js';
+import { Icon } from './components/Icon.jsx';
+import { RealityCheckTab } from './components/RealityCheckTab.jsx';
+import { CoolingOffTab } from './components/CoolingOffTab.jsx';
+import { InventoryTab } from './components/InventoryTab.jsx';
+import { StatsTab } from './components/StatsTab.jsx';
+import { SettingsTab } from './components/SettingsTab.jsx';
+
+export default function App() {
+  const [state, setState] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          ...DEFAULT_STATE,
+          ...parsed,
+          settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
+        };
+      }
+    } catch (err) {
+      console.error('Failed to read localStorage:', err);
+    }
+    return DEFAULT_STATE;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (err) {
+      console.error('Failed to save localStorage:', err);
+    }
+  }, [state]);
+
+  // Theme management
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const listener = (e) => setSystemDark(e.matches);
+    if (mq.addEventListener) mq.addEventListener('change', listener);
+    else mq.addListener(listener);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', listener);
+      else mq.removeListener(listener);
+    };
+  }, []);
+
+  const isDark = state.settings.theme === 'dark' || (state.settings.theme === 'system' && systemDark);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0F1115' : '#FAF8F5');
+  }, [isDark]);
+
+  // Navigation, Toast, Clock
+  const [activeTab, setActiveTab] = useState('check');
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const [now, setNow] = useState(Date.now());
+
+  // Reality Check form & verdict state (kept at App level so switching tabs doesn't wipe drafts)
+  const [itemName, setItemName] = useState('');
+  const [itemPrice, setItemPrice] = useState('');
+  const [itemCategory, setItemCategory] = useState('Kitchen & Home');
+  const [itemTrigger, setItemTrigger] = useState('boredom');
+  const [itemNote, setItemNote] = useState('');
+  const [itemUrl, setItemUrl] = useState('');
+  const [itemUsesPerYear, setItemUsesPerYear] = useState('');
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [verdict, setVerdict] = useState(null);
+  const verdictRef = useRef(null);
+  const abortControllerRef = useRef(null);
+
+  const activeModel = (state.settings.model || DEFAULT_GEMINI_MODEL).trim();
+  const hourlyWage = Math.max(1, parseFloat(state.settings.hourlyWage) || 20);
+  const goalName = (state.settings.goalName || '').trim();
+  const goalTarget = Math.max(0, parseFloat(state.settings.goalTarget) || 0);
+
+  // Isolated 1s timer for Cooling-Off tab only; 30s badge refresh elsewhere
+  useEffect(() => {
+    setNow(Date.now());
+    if (activeTab !== 'cooling' || state.coolingList.length === 0) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [activeTab, state.coolingList.length]);
+
+  useEffect(() => {
+    if (activeTab === 'cooling' || state.coolingList.length === 0) return;
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, [activeTab, state.coolingList.length]);
+
+  const showToast = (msg, tone = 'dark', action = null) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ msg, tone, action });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, action ? 5200 : 3200);
+  };
+
+  const sortedCoolingList = useMemo(() => {
+    return [...state.coolingList].sort((a, b) => {
+      const aReady = a.endsAt <= now;
+      const bReady = b.endsAt <= now;
+      if (aReady !== bReady) return aReady ? -1 : 1;
+      return a.endsAt - b.endsAt;
+    });
+  }, [state.coolingList, now]);
+
+  const readyCoolingCount = useMemo(
+    () => state.coolingList.filter((c) => c.endsAt <= now).length,
+    [state.coolingList, now]
+  );
+
+  const allTimeSaved = useMemo(
+    () =>
+      state.history
+        .filter((h) => h.outcome === 'skipped')
+        .reduce((sum, h) => sum + (h.price || 0), 0),
+    [state.history]
+  );
+
+  const buildCurrentSnapshot = () => {
+    const price = Math.max(0, parseFloat(itemPrice) || 0);
+    return {
+      name: itemName.trim(),
+      price,
+      category: itemCategory,
+      trigger: itemTrigger,
+      note: itemNote.trim(),
+      url: normalizeSafeUrl(itemUrl),
+      estimatedUses: Math.max(0, parseInt(itemUsesPerYear, 10) || 0),
+      hoursWorked: price / hourlyWage,
+      currency: state.settings.currency
+    };
+  };
+
+  const clearCheckForm = () => {
+    setVerdict(null);
+    setItemName('');
+    setItemPrice('');
+    setItemNote('');
+    setItemUrl('');
+    setItemUsesPerYear('');
+  };
+
+  const runRealityCheck = async (snapshot, toneOverride = null) => {
+    if (!snapshot.name) {
+      showToast('Type what you want to buy first!', 'rose');
+      return;
+    }
+    if (snapshot.price <= 0) {
+      showToast('Enter a valid price above 0.', 'rose');
+      return;
+    }
+
+    if (abortControllerRef.current) abortControllerRef.current.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    setIsAnalyzing(true);
+    setVerdict(null);
+
+    const activeKey = (state.apiKey || '').trim();
+    const effectiveTone = toneOverride || state.settings.bluntness;
+    const triggerObj = TRIGGERS.find((t) => t.id === snapshot.trigger);
+
+    const scrollToVerdict = () => {
+      setTimeout(() => {
+        verdictRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    };
+
+    if (!activeKey) {
+      await new Promise((r) => setTimeout(r, 320));
+      if (controller.signal.aborted) return;
+      const fallback = generateFallbackVerdict({
+        item: snapshot.name,
+        price: snapshot.price,
+        category: snapshot.category,
+        trigger: snapshot.trigger,
+        hoursWorked: snapshot.hoursWorked,
+        currency: snapshot.currency,
+        bluntness: effectiveTone,
+        inventory: state.inventory,
+        goalName,
+        goalTarget,
+        estimatedUses: snapshot.estimatedUses
+      });
+      setVerdict({ ...fallback, snapshot, toneUsed: effectiveTone });
+      setIsAnalyzing(false);
+      scrollToVerdict();
+      return;
+    }
+
+    const toneInstruction = {
+      gentle: 'Warm, calm, supportive, and gently logical.',
+      playful: 'Playful, witty, slightly blunt best friend who lovingly roasts impulse shopping.',
+      savage: 'Hilariously blunt, sharp de-influencer who exposes marketing hype with zero sugarcoating.'
+    }[effectiveTone];
+
+    const ownedListText =
+      state.inventory.length > 0
+        ? state.inventory.map((i) => `- ${i.name} (${i.category})`).join('\n')
+        : 'None listed yet.';
+
+    const goalContext =
+      goalName && goalTarget > 0
+        ? `- User's active savings goal: "${goalName}" (${formatMoney(goalTarget, snapshot.currency)} target; this purchase equals ${((snapshot.price / goalTarget) * 100).toFixed(1)}% of their goal)`
+        : '';
+
+    const usesContext =
+      snapshot.estimatedUses > 0
+        ? `- Estimated uses per year: ${snapshot.estimatedUses} (${formatMoney(snapshot.price / snapshot.estimatedUses, snapshot.currency)} per use)`
+        : '';
+
+    const prompt = `You are "Hold On.", an anti-impulse-buying coach.
+Tone: ${toneInstruction}
+
+The user is tempted to buy:
+- Item: "${snapshot.name}"
+- Price: ${formatMoney(snapshot.price, snapshot.currency)} (${formatHours(snapshot.hoursWorked)} of their work at ${snapshot.currency}${hourlyWage}/hr)
+- Category: ${snapshot.category}
+- Emotional/Shopping Trigger: ${triggerObj ? triggerObj.label : snapshot.trigger}
+${snapshot.note ? `- User's excuse/note: "${snapshot.note}"` : ''}
+${usesContext}
+${goalContext}
+
+Items the user ALREADY OWNS:
+${ownedListText}
+
+Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema:
+{
+  "headline": "Short punchy 1-sentence verdict",
+  "realityCheck": "2-3 sentences calling out their specific trigger, the ${formatHours(snapshot.hoursWorked)} life-energy cost${goalName ? `, and how this delays their ${goalName} goal` : ''}",
+  "substitutes": ["Specific item from their owned list if relevant OR common household substitute 1", "Substitute 2"],
+  "diyWorkaround": "Concrete ${snapshot.currency}0 / free way to achieve the same result or scratch the itch today",
+  "thirtyDayForecast": "1-2 sentences predicting where this item will be in 30 days"
+}`;
+
+    try {
+      const { data, model: modelUsed } = await callGeminiGenerateContent({
+        apiKey: activeKey,
+        model: activeModel,
+        prompt,
+        temperature: 0.85,
+        expectJson: true,
+        signal: controller.signal,
+        timeoutMs: 25000
+      });
+
+      const rawText = extractGeminiResponseText(data);
+      const parsed = parseAiJsonResponse(rawText);
+
+      setVerdict({
+        headline: parsed.headline || `Think twice before spending ${formatHours(snapshot.hoursWorked)} on this.`,
+        realityCheck: parsed.realityCheck || '',
+        substitutes: Array.isArray(parsed.substitutes) ? parsed.substitutes : [],
+        diyWorkaround: parsed.diyWorkaround || '',
+        thirtyDayForecast: parsed.thirtyDayForecast || '',
+        isOfflineFallback: false,
+        modelUsed,
+        toneUsed: effectiveTone,
+        snapshot
+      });
+      scrollToVerdict();
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        showToast('Reality check cancelled.', 'dark');
+        return;
+      }
+      console.error('AI request failed, falling back to local engine:', err);
+      const fallback = generateFallbackVerdict({
+        item: snapshot.name,
+        price: snapshot.price,
+        category: snapshot.category,
+        trigger: snapshot.trigger,
+        hoursWorked: snapshot.hoursWorked,
+        currency: snapshot.currency,
+        bluntness: effectiveTone,
+        inventory: state.inventory,
+        goalName,
+        goalTarget,
+        estimatedUses: snapshot.estimatedUses
+      });
+      setVerdict({
+        ...fallback,
+        snapshot,
+        toneUsed: effectiveTone,
+        apiError: {
+          status: err.status || null,
+          apiStatus: err.apiStatus || '',
+          model: err.model || activeModel,
+          message: err.message || 'Unknown error',
+          hint: err.hint || 'Open Settings and click "Test Connection" to inspect the API response.'
+        }
+      });
+      const statusLabel = err.status ? `HTTP ${err.status}` : 'Error';
+      showToast(`Gemini API failed (${statusLabel}) — used Smart Offline Mode.`, 'rose');
+      scrollToVerdict();
+    } finally {
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
+      setIsAnalyzing(false);
+    }
+  };
+
+  const addInventoryItem = (name, category) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const exists = state.inventory.some((i) => i.name.toLowerCase() === trimmed.toLowerCase());
+    if (exists) {
+      showToast(`"${trimmed}" is already in your inventory.`, 'dark');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      inventory: [
+        {
+          id: 'inv-' + Date.now() + Math.random().toString(36).slice(2, 6),
+          name: trimmed,
+          category: category || 'Other',
+          addedAt: Date.now()
+        },
+        ...prev.inventory
+      ]
+    }));
+    showToast(`Added "${trimmed}"`, 'emerald');
+  };
+
+  const removeInventoryItem = (item) => {
+    setState((prev) => ({
+      ...prev,
+      inventory: prev.inventory.filter((i) => i.id !== item.id)
+    }));
+    showToast(`Removed "${item.name}".`, 'dark', {
+      label: 'Undo',
+      onClick: () => {
+        setState((prev) => ({ ...prev, inventory: [item, ...prev.inventory] }));
+      }
+    });
+  };
+
+  const parkInCoolingList = (durationHours, useFormDirectly = false) => {
+    const snap = !useFormDirectly && verdict?.snapshot ? verdict.snapshot : buildCurrentSnapshot();
+    if (!snap.name || snap.price <= 0) {
+      showToast('Enter an item name and price first.', 'rose');
+      return;
+    }
+    const addedAt = Date.now();
+    const newEntry = {
+      id: 'cool-' + addedAt + '-' + Math.random().toString(36).slice(2, 5),
+      name: snap.name,
+      price: snap.price,
+      category: snap.category,
+      trigger: snap.trigger,
+      note: snap.note || '',
+      url: snap.url || '',
+      estimatedUses: snap.estimatedUses || 0,
+      hoursWorked: snap.hoursWorked,
+      durationHours,
+      addedAt,
+      endsAt: addedAt + durationHours * 3600 * 1000,
+      verdictSummary:
+        !useFormDirectly && verdict
+          ? {
+              headline: verdict.headline,
+              realityCheck: verdict.realityCheck,
+              diyWorkaround: verdict.diyWorkaround,
+              thirtyDayForecast: verdict.thirtyDayForecast
+            }
+          : null
+    };
+    setState((prev) => ({ ...prev, coolingList: [newEntry, ...prev.coolingList] }));
+    clearCheckForm();
+    setActiveTab('cooling');
+    showToast(`Parked for ${durationHours === 168 ? '7 days' : durationHours + 'h'}!`, 'emerald');
+  };
+
+  const discardCoolingItem = (item) => {
+    setState((prev) => ({
+      ...prev,
+      coolingList: prev.coolingList.filter((c) => c.id !== item.id)
+    }));
+    showToast(`Removed "${item.name}" from Cooling-Off.`, 'dark', {
+      label: 'Undo',
+      onClick: () => {
+        setState((prev) => ({ ...prev, coolingList: [item, ...prev.coolingList] }));
+      }
+    });
+  };
+
+  const logDecision = (outcome, itemObj = null) => {
+    const target = itemObj || verdict?.snapshot || buildCurrentSnapshot();
+    if (!target.name) return;
+
+    const record = {
+      id: 'hist-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+      name: target.name,
+      price: target.price,
+      category: target.category,
+      trigger: target.trigger,
+      hoursWorked: target.hoursWorked,
+      outcome,
+      resolvedAt: Date.now()
+    };
+
+    setState((prev) => ({
+      ...prev,
+      history: [record, ...prev.history],
+      coolingList: itemObj ? prev.coolingList.filter((c) => c.id !== itemObj.id) : prev.coolingList
+    }));
+
+    if (!itemObj) clearCheckForm();
+
+    if (outcome === 'skipped') {
+      showToast(`Nice! You just saved ${formatMoney(target.price, state.settings.currency)}!`, 'emerald');
+    } else {
+      const alreadyOwned = state.inventory.some((i) => i.name.toLowerCase() === target.name.toLowerCase());
+      showToast(
+        `Logged "${target.name}" — no shame, just data.`,
+        'dark',
+        alreadyOwned
+          ? null
+          : {
+              label: '+ Add to Owned',
+              onClick: () => addInventoryItem(target.name, target.category)
+            }
+      );
+    }
+  };
+
+  const deleteHistoryItem = (entry) => {
+    setState((prev) => ({
+      ...prev,
+      history: prev.history.filter((h) => h.id !== entry.id)
+    }));
+    showToast(`Deleted "${entry.name}" from log.`, 'dark', {
+      label: 'Undo',
+      onClick: () => {
+        setState((prev) => ({
+          ...prev,
+          history: [entry, ...prev.history].sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0))
+        }));
+      }
+    });
+  };
+
+  const extendCoolingItem = (id, extraHours = 24) => {
+    setState((prev) => ({
+      ...prev,
+      coolingList: prev.coolingList.map((item) =>
+        item.id === id
+          ? { ...item, endsAt: Math.max(Date.now(), item.endsAt) + extraHours * 3600 * 1000 }
+          : item
+      )
+    }));
+    showToast(`Extended timer by +${extraHours}h`, 'dark');
+  };
+
+  const handleExportBackup = () => {
+    const exportPayload = {
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      app: 'Hold On.',
+      inventory: state.inventory,
+      coolingList: state.coolingList,
+      history: state.history,
+      settings: state.settings
+    };
+    const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `hold-on-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup downloaded!', 'emerald');
+  };
+
+  const handleApplyImport = (parsed, mode) => {
+    setState((prev) => {
+      if (mode === 'replace') {
+        return {
+          ...prev,
+          inventory: Array.isArray(parsed.inventory) ? parsed.inventory : prev.inventory,
+          coolingList: Array.isArray(parsed.coolingList) ? parsed.coolingList : prev.coolingList,
+          history: Array.isArray(parsed.history) ? parsed.history : prev.history,
+          settings: parsed.settings
+            ? { ...DEFAULT_STATE.settings, ...prev.settings, ...parsed.settings }
+            : prev.settings
+        };
+      }
+      const existingInvNames = new Set(prev.inventory.map((i) => i.name.toLowerCase()));
+      const mergedInv = [
+        ...prev.inventory,
+        ...(Array.isArray(parsed.inventory)
+          ? parsed.inventory.filter((i) => i?.name && !existingInvNames.has(i.name.toLowerCase()))
+          : [])
+      ];
+      const existingCoolIds = new Set(prev.coolingList.map((c) => c.id));
+      const mergedCool = [
+        ...prev.coolingList,
+        ...(Array.isArray(parsed.coolingList)
+          ? parsed.coolingList.filter((c) => c?.id && !existingCoolIds.has(c.id))
+          : [])
+      ];
+      const existingHistIds = new Set(prev.history.map((h) => h.id));
+      const mergedHist = [
+        ...prev.history,
+        ...(Array.isArray(parsed.history)
+          ? parsed.history.filter((h) => h?.id && !existingHistIds.has(h.id))
+          : [])
+      ].sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0));
+
+      return {
+        ...prev,
+        inventory: mergedInv,
+        coolingList: mergedCool,
+        history: mergedHist,
+        settings: parsed.settings ? { ...prev.settings, ...parsed.settings } : prev.settings
+      };
+    });
+    showToast(mode === 'replace' ? 'Backup restored (replaced data).' : 'Backup merged cleanly!', 'emerald');
+  };
+
+  const handleResetAllData = () => {
+    setState((prev) => ({
+      ...DEFAULT_STATE,
+      apiKey: prev.apiKey,
+      settings: {
+        ...DEFAULT_STATE.settings,
+        theme: prev.settings.theme,
+        model: prev.settings.model
+      }
+    }));
+    setVerdict(null);
+    showToast('All items, timers, and stats cleared (API key kept).', 'dark');
+  };
+
+  const updateSettings = (patch) => {
+    setState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, ...patch }
+    }));
+  };
+
+  const desktopTabs = [
+    { id: 'check', label: 'Check', icon: 'flame' },
+    {
+      id: 'cooling',
+      label: `Cooling-Off (${state.coolingList.length})`,
+      icon: 'clock',
+      readyCount: readyCoolingCount
+    },
+    { id: 'owned', label: `Owned (${state.inventory.length})`, icon: 'box' },
+    { id: 'stats', label: 'Stats', icon: 'piggy' },
+    { id: 'settings', label: 'Settings', icon: 'settings' }
+  ];
+
+  const mobileTabs = [
+    { id: 'check', label: 'Check', icon: 'flame' },
+    {
+      id: 'cooling',
+      label: 'Cooling-Off',
+      icon: 'clock',
+      badge: state.coolingList.length,
+      readyCount: readyCoolingCount
+    },
+    { id: 'owned', label: 'Owned', icon: 'box' },
+    { id: 'stats', label: 'Stats', icon: 'piggy' },
+    { id: 'settings', label: 'Settings', icon: 'settings' }
+  ];
+
+  return (
+    <div className="min-h-screen flex flex-col pb-24 md:pb-12 text-zinc-900 dark:text-zinc-100">
+      {/* Top Header */}
+      <header className="sticky top-0 z-30 bg-[#FAF8F5]/90 dark:bg-[#0F1115]/90 backdrop-blur-md border-b border-stone-200/80 dark:border-zinc-800">
+        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center font-extrabold text-lg shadow-sm">
+              H.
+            </div>
+            <div className="truncate">
+              <h1 className="font-extrabold text-lg tracking-tight leading-none text-zinc-900 dark:text-white">
+                Hold On.
+              </h1>
+              <p className="text-[11px] font-medium text-stone-600 dark:text-zinc-400 mt-0.5 truncate">
+                De-influencing &amp; impulse pause
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('stats')}
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              <Icon name="piggy" className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>{formatMoney(allTimeSaved, state.settings.currency)} saved</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              title={state.apiKey ? `Gemini Live (${activeModel})` : 'Add Gemini API Key'}
+              aria-label={state.apiKey ? 'Gemini AI Live — open Settings' : 'Add Gemini API Key in Settings'}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
+                state.apiKey
+                  ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+              }`}
+            >
+              <Icon name="sparkles" className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{state.apiKey ? 'AI Live' : 'Add AI Key'}</span>
+              <span className="sm:hidden">{state.apiKey ? 'AI' : 'Key'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => updateSettings({ theme: isDark ? 'light' : 'dark' })}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="p-2 rounded-full border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
+            >
+              <Icon name={isDark ? 'sun' : 'moon'} className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Desktop Navigation Tabs */}
+        <nav className="hidden md:block max-w-3xl mx-auto px-4 pb-2.5" aria-label="Main navigation">
+          <div
+            role="tablist"
+            className="grid grid-cols-5 gap-1.5 bg-stone-200/70 dark:bg-zinc-900 p-1 rounded-2xl border border-transparent dark:border-zinc-800"
+          >
+            {desktopTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
+                  activeTab === tab.id
+                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                    : 'text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                }`}
+              >
+                <Icon name={tab.icon} className="w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
+                {tab.readyCount > 0 && (
+                  <span
+                    title={`${tab.readyCount} ready to decide`}
+                    className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+                  />
+                )}
+              </button>
+            ))}
+          </div>
+        </nav>
+      </header>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] px-4 py-2.5 rounded-full shadow-lg text-xs font-bold flex items-center gap-2.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border border-zinc-700 dark:border-zinc-300"
+        >
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              toast.tone === 'emerald' ? 'bg-emerald-400' : toast.tone === 'rose' ? 'bg-rose-400' : 'bg-amber-400'
+            }`}
+          />
+          <span className="truncate">{toast.msg}</span>
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                toast.action.onClick();
+                setToast(null);
+              }}
+              className="shrink-0 px-2.5 py-1 rounded-full bg-white/15 dark:bg-zinc-900/15 hover:bg-white/25 dark:hover:bg-zinc-900/25 underline transition"
+            >
+              {toast.action.label}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-3xl w-full mx-auto px-4 pt-6 space-y-6">
+        {activeTab === 'check' && (
+          <RealityCheckTab
+            state={state}
+            hourlyWage={hourlyWage}
+            activeModel={activeModel}
+            goalName={goalName}
+            goalTarget={goalTarget}
+            form={{
+              itemName,
+              setItemName,
+              itemPrice,
+              setItemPrice,
+              itemCategory,
+              setItemCategory,
+              itemTrigger,
+              setItemTrigger,
+              itemNote,
+              setItemNote,
+              itemUrl,
+              setItemUrl,
+              itemUsesPerYear,
+              setItemUsesPerYear
+            }}
+            isAnalyzing={isAnalyzing}
+            verdict={verdict}
+            verdictRef={verdictRef}
+            onSubmit={(e) => {
+              e.preventDefault();
+              runRealityCheck(buildCurrentSnapshot());
+            }}
+            onCancelAnalysis={() => {
+              if (abortControllerRef.current) {
+                abortControllerRef.current.abort();
+                abortControllerRef.current = null;
+                setIsAnalyzing(false);
+              }
+            }}
+            onQuickPause={() => parkInCoolingList(72, true)}
+            onEscalateTone={() => {
+              if (!verdict?.snapshot) return;
+              const currentIdx = TONE_ORDER.indexOf(verdict.toneUsed || state.settings.bluntness);
+              const nextTone = TONE_ORDER[Math.min(TONE_ORDER.length - 1, currentIdx + 1)];
+              runRealityCheck(verdict.snapshot, nextTone);
+            }}
+            onLogDecision={(outcome) => logDecision(outcome)}
+            onParkVerdict={(hrs) => parkInCoolingList(hrs)}
+            onDismissOnboarding={() => setState((prev) => ({ ...prev, onboardingDismissed: true }))}
+            onOpenSettings={() => setActiveTab('settings')}
+          />
+        )}
+
+        {activeTab === 'cooling' && (
+          <CoolingOffTab
+            items={sortedCoolingList}
+            readyCount={readyCoolingCount}
+            now={now}
+            currency={state.settings.currency}
+            onLogDecision={logDecision}
+            onExtend={extendCoolingItem}
+            onDiscard={discardCoolingItem}
+            onDownloadReminder={() => showToast('Calendar reminder (.ics) downloaded!', 'emerald')}
+            onGoToCheck={() => setActiveTab('check')}
+          />
+        )}
+
+        {activeTab === 'owned' && (
+          <InventoryTab
+            inventory={state.inventory}
+            onAddItem={addInventoryItem}
+            onRemoveItem={removeInventoryItem}
+          />
+        )}
+
+        {activeTab === 'stats' && (
+          <StatsTab
+            history={state.history}
+            allTimeSaved={allTimeSaved}
+            currency={state.settings.currency}
+            goalName={goalName}
+            goalTarget={goalTarget}
+            onDeleteHistoryItem={deleteHistoryItem}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsTab
+            state={state}
+            activeModel={activeModel}
+            onSaveApiKey={(key, notify) => {
+              setState((prev) => ({ ...prev, apiKey: key }));
+              if (notify) showToast('API key saved locally in browser!', 'emerald');
+            }}
+            onClearApiKey={() => {
+              setState((prev) => ({ ...prev, apiKey: '' }));
+              showToast('API key cleared.', 'dark');
+            }}
+            onUpdateSettings={updateSettings}
+            onExportBackup={handleExportBackup}
+            onApplyImport={handleApplyImport}
+            onResetAllData={handleResetAllData}
+            showToast={showToast}
+          />
+        )}
+      </main>
+
+      {/* Mobile Sticky Bottom Navigation */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-t border-stone-200 dark:border-zinc-800 px-2 pt-1.5 safe-bottom-nav"
+      >
+        <div role="tablist" className="grid grid-cols-5 gap-1">
+          {mobileTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+                activeTab === tab.id
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-stone-600 dark:text-zinc-400'
+              }`}
+            >
+              <Icon name={tab.icon} className="w-5 h-5" />
+              <span className="text-[10px] font-bold mt-0.5 truncate max-w-full">{tab.label}</span>
+              {tab.badge > 0 && (
+                <span
+                  className={`absolute top-1 right-2 min-w-[18px] h-[18px] px-1 rounded-full text-white text-[9px] font-extrabold flex items-center justify-center ${
+                    tab.readyCount > 0 ? 'bg-emerald-600' : 'bg-rose-600'
+                  }`}
+                >
+                  {tab.badge > 99 ? '99+' : tab.badge}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      </nav>
+    </div>
+  );
+}
