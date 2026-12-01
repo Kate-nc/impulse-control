@@ -135,6 +135,8 @@ describe('Gemini response and error parsing', () => {
     expect(prompt).toContain('User\'s excuse/note: "Matches my kitchen vibe"');
     expect(prompt).toContain('rated WORTH IT: Cast iron skillet');
     expect(prompt).toContain('ONLY mention work hours in "realityCheck"');
+    expect(prompt).toContain('"matchType": "combo"');
+    expect(prompt).toContain('job-to-be-done');
   });
 
   it('normalizes AI verdicts safely and clears inventoryPrompt when ownedMatches exist', () => {
@@ -155,7 +157,9 @@ describe('Gemini response and error parsing', () => {
 
     expect(normalized.verdictTier).toBe('pause');
     expect(normalized.recommendedPauseHours).toBe(72);
-    expect(normalized.ownedMatches).toEqual([{ item: 'French press', howToUse: 'Makes coffee already.' }]);
+    expect(normalized.ownedMatches).toEqual([
+      { item: 'French press', items: ['French press'], matchType: 'duplicate', howToUse: 'Makes coffee already.' }
+    ]);
     expect(normalized.inventoryPrompt).toBe('');
 
     // Drops hallucinated ownedMatches not present in user's inventory and falls back to category inventoryPrompt
@@ -174,6 +178,59 @@ describe('Gemini response and error parsing', () => {
     expect(filtered.recommendedPauseHours).toBe(168);
     expect(filtered.ownedMatches).toEqual([]);
     expect(filtered.inventoryPrompt).toContain('mouse');
+  });
+
+  it('verifies multi-item DIY combos all-or-nothing and canonicalizes bundled inventory names', () => {
+    const inventory = [
+      { name: 'Electric kettle', category: 'Kitchen & Home' },
+      { name: 'Milk frother', category: 'Kitchen & Home' },
+      { name: 'Notebook & pens', category: 'Everyday Carry' }
+    ];
+
+    const normalized = normalizeAiVerdict(
+      {
+        verdictTier: 'pause',
+        recommendedPauseHours: 72,
+        headline: 'Try your own setup first.',
+        realityCheck: 'You already have the pieces.',
+        ownedMatches: [
+          {
+            items: ['Electric kettle', 'Milk frother'],
+            matchType: 'combo',
+            howToUse: 'Brew coffee and froth warm milk for café-style lattes.'
+          },
+          {
+            // Partially hallucinated combo must be dropped entirely
+            items: ['Electric kettle', 'Espresso tamper'],
+            matchType: 'combo',
+            howToUse: 'Should be dropped because user does not own an espresso tamper.'
+          },
+          {
+            // Split references to a bundled item canonicalize cleanly without duplicating badges
+            items: ['Notebook', 'Pens'],
+            matchType: 'combo',
+            howToUse: 'Make your own spreads first.'
+          }
+        ]
+      },
+      { category: 'Kitchen & Home', hoursWorked: 3, trigger: 'aesthetic' },
+      inventory
+    );
+
+    expect(normalized.ownedMatches).toEqual([
+      {
+        item: 'Electric kettle + Milk frother',
+        items: ['Electric kettle', 'Milk frother'],
+        matchType: 'combo',
+        howToUse: 'Brew coffee and froth warm milk for café-style lattes.'
+      },
+      {
+        item: 'Notebook & pens',
+        items: ['Notebook & pens'],
+        matchType: 'combo',
+        howToUse: 'Make your own spreads first.'
+      }
+    ]);
   });
 
   it('matches genuine functional inventory overlaps without substring false positives', () => {
@@ -214,6 +271,135 @@ describe('Gemini response and error parsing', () => {
         { name: 'Wool coat', category: 'Wardrobe & Shoes' }
       ])
     ).toEqual([]);
+  });
+
+  it('suggests multi-item DIY combos and repurposing alternatives in offline mode', () => {
+    // Organiser urge with separate notebook + pens
+    const organiserSeparate = findOwnedInventoryMatches('Weekly organiser', 'Tech & Desk', [
+      { name: 'Dotted notebook', category: 'Everyday Carry' },
+      { name: 'Gel pens', category: 'Everyday Carry' }
+    ]);
+    expect(organiserSeparate[0]).toMatchObject({
+      item: 'Dotted notebook + Gel pens',
+      items: ['Dotted notebook', 'Gel pens'],
+      matchType: 'combo'
+    });
+    expect(organiserSeparate[0].howToUse.toLowerCase()).toContain('spread');
+
+    // Organiser urge with bundled "Notebook & pens"
+    const organiserBundled = findOwnedInventoryMatches('Daily organiser', 'Home Decor', [
+      { name: 'Notebook & pens', category: 'Everyday Carry' }
+    ]);
+    expect(organiserBundled[0]).toMatchObject({
+      item: 'Notebook & pens',
+      items: ['Notebook & pens'],
+      matchType: 'combo'
+    });
+
+    // Cable organiser should NOT trigger the paper spread recipe; it should suggest a pouch instead
+    const cableOrg = findOwnedInventoryMatches('Cable organiser', 'Tech & Desk', [
+      { name: 'Notebook & pens', category: 'Everyday Carry' },
+      { name: 'Zippered tech/toiletry pouch', category: 'Everyday Carry' }
+    ]);
+    expect(cableOrg).toHaveLength(1);
+    expect(cableOrg[0]).toMatchObject({
+      item: 'Zippered tech/toiletry pouch',
+      matchType: 'repurpose'
+    });
+
+    // Coffee machine urge with kettle + milk frother
+    const coffeeCombo = findOwnedInventoryMatches('Espresso coffee machine', 'Kitchen & Home', [
+      { name: 'Electric kettle', category: 'Kitchen & Home' },
+      { name: 'Milk frother', category: 'Kitchen & Home' }
+    ]);
+    expect(coffeeCombo).toHaveLength(1);
+    expect(coffeeCombo[0]).toMatchObject({
+      item: 'Electric kettle + Milk frother',
+      items: ['Electric kettle', 'Milk frother'],
+      matchType: 'combo'
+    });
+    expect(coffeeCombo[0].howToUse.toLowerCase()).toContain('latte');
+
+    // Full offline verdict weaves the combo into realityCheck and problem triggerAction
+    const verdict = generateFallbackVerdict({
+      item: 'Coffee machine',
+      price: 180,
+      category: 'Kitchen & Home',
+      trigger: 'problem',
+      hoursWorked: 9,
+      currency: '£',
+      bluntness: 'playful',
+      inventory: [
+        { name: 'Electric kettle', category: 'Kitchen & Home' },
+        { name: 'Milk frother', category: 'Kitchen & Home' }
+      ]
+    });
+    expect(verdict.ownedMatches[0].matchType).toBe('combo');
+    expect(verdict.realityCheck).toContain('Electric kettle + Milk frother');
+    expect(verdict.triggerAction).toContain('Electric kettle + Milk frother');
+
+    // Additional everyday recipes (laptop stand, veggie chopper, mug warmer)
+    expect(
+      findOwnedInventoryMatches('Laptop stand', 'Tech & Desk', [
+        { name: 'Unread books stack', category: 'Books & Media' }
+      ])[0]
+    ).toMatchObject({ item: 'Unread books stack', matchType: 'repurpose' });
+
+    expect(
+      findOwnedInventoryMatches('Electric veggie chopper', 'Kitchen & Home', [
+        { name: "Chef's knife", category: 'Kitchen & Home' },
+        { name: 'Wooden cutting board', category: 'Kitchen & Home' }
+      ])[0]
+    ).toMatchObject({
+      item: "Chef's knife + Wooden cutting board",
+      items: ["Chef's knife", 'Wooden cutting board'],
+      matchType: 'combo'
+    });
+
+    expect(
+      findOwnedInventoryMatches('Electric mug warmer', 'Kitchen & Home', [
+        { name: 'Travel coffee mug', category: 'Everyday Carry' }
+      ])[0]
+    ).toMatchObject({ item: 'Travel coffee mug', matchType: 'repurpose' });
+
+    expect(
+      findOwnedInventoryMatches('Air fryer', 'Kitchen & Home', [
+        { name: 'Baking sheet', category: 'Kitchen & Home' },
+        { name: 'Wire rack', category: 'Kitchen & Home' }
+      ])[0]
+    ).toMatchObject({
+      item: 'Baking sheet + Wire rack',
+      items: ['Baking sheet', 'Wire rack'],
+      matchType: 'combo'
+    });
+
+    expect(
+      findOwnedInventoryMatches('Rice cooker', 'Kitchen & Home', [
+        { name: 'Dutch oven', category: 'Kitchen & Home' }
+      ])[0]
+    ).toMatchObject({ item: 'Dutch oven', matchType: 'repurpose' });
+
+    expect(
+      findOwnedInventoryMatches('Sunset mood lamp', 'Home Decor', [
+        { name: 'Desk lamp', category: 'Tech & Desk' },
+        { name: 'Scented candles', category: 'Home Decor' }
+      ])[0]
+    ).toMatchObject({
+      item: 'Desk lamp + Scented candles',
+      items: ['Desk lamp', 'Scented candles'],
+      matchType: 'combo'
+    });
+
+    expect(
+      findOwnedInventoryMatches('Cashmere sweater', 'Wardrobe & Shoes', [
+        { name: 'Fabric shaver', category: 'Wardrobe & Shoes' },
+        { name: 'Lint roller', category: 'Wardrobe & Shoes' }
+      ])[0]
+    ).toMatchObject({
+      item: 'Fabric shaver + Lint roller',
+      items: ['Fabric shaver', 'Lint roller'],
+      matchType: 'combo'
+    });
   });
 
   it('returns Strong Skip with top-2 prioritized signals and cooling-off awareness in offline mode', () => {

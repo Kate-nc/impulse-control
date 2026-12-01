@@ -22,6 +22,21 @@ const VERDICT_TIER_STYLES = {
   }
 };
 
+const MATCH_TYPE_STYLES = {
+  combo: {
+    label: 'DIY Combo',
+    badgeClass: 'bg-amber-100/90 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200'
+  },
+  repurpose: {
+    label: 'Repurpose',
+    badgeClass: 'bg-sky-100/90 dark:bg-sky-950/70 text-sky-900 dark:text-sky-200'
+  },
+  duplicate: {
+    label: 'Already Own',
+    badgeClass: 'bg-stone-200/80 dark:bg-zinc-700/80 text-stone-700 dark:text-zinc-200'
+  }
+};
+
 function getTriggerActionHeading(verdictTier, trigger, currency) {
   if (verdictTier === 'reasonable') return 'Checkout Guardrail';
   if (trigger === 'fomo') return 'FOMO Gut-Check';
@@ -46,6 +61,7 @@ export function RealityCheckTab({
   verdict,
   verdictRef,
   onSubmit,
+  onRecheckVerdict,
   onCancelAnalysis,
   onQuickPause,
   onAddInventoryItem,
@@ -473,24 +489,59 @@ export function RealityCheckTab({
             )}
           </div>
 
-          {/* Owned Inventory Matches OR Inline Reflection Prompt */}
+          {/* Owned Inventory Alternatives OR Inline Reflection Prompt */}
           {Array.isArray(verdict.ownedMatches) && verdict.ownedMatches.length > 0 ? (
-            <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-stone-200/80 dark:border-zinc-700 space-y-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
-                <Icon name="box" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Already in Your Inventory</span>
-              </div>
-              <ul className="space-y-2 text-sm text-stone-700 dark:text-zinc-300">
-                {verdict.ownedMatches.map((match, idx) => (
-                  <li key={`${match.item}-${idx}`} className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-2">
-                    <span className="inline-flex self-start shrink-0 px-2 py-0.5 rounded-lg bg-emerald-100/80 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 text-xs font-bold">
-                      {match.item}
-                    </span>
-                    {match.howToUse && <span className="text-sm leading-snug">{match.howToUse}</span>}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            (() => {
+              const hasDiyAlternative = verdict.ownedMatches.some(
+                (m) => m.matchType === 'combo' || m.matchType === 'repurpose'
+              );
+              return (
+                <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-stone-200/80 dark:border-zinc-700 space-y-3">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
+                    <Icon name="box" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>{hasDiyAlternative ? 'Use What You Already Own' : 'Already in Your Inventory'}</span>
+                  </div>
+                  <ul className="space-y-2.5 text-sm text-stone-700 dark:text-zinc-300">
+                    {verdict.ownedMatches.map((match, idx) => {
+                      const matchItems =
+                        Array.isArray(match.items) && match.items.length > 0
+                          ? match.items
+                          : match.item
+                            ? [match.item]
+                            : [];
+                      const typeMeta = MATCH_TYPE_STYLES[match.matchType] || null;
+                      return (
+                        <li
+                          key={`${match.item || idx}-${idx}`}
+                          className="rounded-xl bg-white/80 dark:bg-zinc-900/60 border border-stone-200/70 dark:border-zinc-700/70 p-3 space-y-1.5"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {matchItems.map((ownedName, itemIdx) => (
+                              <span key={`${ownedName}-${itemIdx}`} className="inline-flex items-center gap-1.5">
+                                {itemIdx > 0 && (
+                                  <span className="text-xs font-extrabold text-stone-400 dark:text-zinc-500">+</span>
+                                )}
+                                <span className="inline-flex px-2 py-0.5 rounded-lg bg-emerald-100/80 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 text-xs font-bold">
+                                  {ownedName}
+                                </span>
+                              </span>
+                            ))}
+                            {typeMeta && (
+                              <span
+                                className={`ml-auto inline-flex px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${typeMeta.badgeClass}`}
+                              >
+                                {typeMeta.label}
+                              </span>
+                            )}
+                          </div>
+                          {match.howToUse && <p className="text-sm leading-snug">{match.howToUse}</p>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })()
           ) : (
             verdict.inventoryPrompt && (
               <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-dashed border-stone-300 dark:border-zinc-700 space-y-2.5">
@@ -521,9 +572,22 @@ export function RealityCheckTab({
                   </button>
                 </form>
                 {addedOwnedNames.length > 0 && (
-                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                    Added to Owned: {addedOwnedNames.join(', ')} — could that cover this instead?
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                      Added to Owned: {addedOwnedNames.join(', ')}
+                    </p>
+                    {onRecheckVerdict && (
+                      <button
+                        type="button"
+                        disabled={isAnalyzing}
+                        onClick={() => onRecheckVerdict(verdict.snapshot)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition"
+                      >
+                        <Icon name="refresh" className={`w-3.5 h-3.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
+                        <span>Re-check with updated inventory</span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             )

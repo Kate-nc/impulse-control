@@ -1046,6 +1046,7 @@ export default function App() {
               e.preventDefault();
               runRealityCheck(buildCurrentSnapshot());
             }}
+            onRecheckVerdict={(snapshot) => runRealityCheck(snapshot)}
             onCancelAnalysis={() => {
               if (abortControllerRef.current) {
                 abortControllerRef.current.abort();
