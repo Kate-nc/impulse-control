@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_GEMINI_MODEL,
   DEFAULT_STATE,
-  STORAGE_KEY,
-  TONE_ORDER,
-  TRIGGERS
+  STORAGE_KEY
 } from './data/catalog.js';
 import {
+  buildRealityCheckPrompt,
   callGeminiGenerateContent,
   extractGeminiResponseText,
   generateFallbackVerdict,
+  normalizeAiVerdict,
   parseAiJsonResponse
 } from './api/gemini.js';
 import {
@@ -18,7 +18,7 @@ import {
   mergeBackupData,
   REGRET_OPTIONS
 } from './utils/analytics.js';
-import { formatHours, formatMoney, normalizeSafeUrl } from './utils/format.js';
+import { formatMoney, normalizeSafeUrl } from './utils/format.js';
 import { Icon } from './components/Icon.jsx';
 import { RealityCheckTab } from './components/RealityCheckTab.jsx';
 import { CoolingOffTab } from './components/CoolingOffTab.jsx';
@@ -105,8 +105,8 @@ export default function App() {
   const monthlyBudget = Math.max(0, parseFloat(state.settings.monthlyBudget) || 0);
 
   const historyInsights = useMemo(
-    () => computeHistoryInsights(state.history, itemCategory, now),
-    [state.history, itemCategory, now]
+    () => computeHistoryInsights(state.history, itemCategory, now, itemTrigger),
+    [state.history, itemCategory, now, itemTrigger]
   );
 
   const pendingRegretCheckIns = useMemo(
@@ -184,7 +184,7 @@ export default function App() {
     setItemUsesPerYear('');
   };
 
-  const runRealityCheck = async (snapshot, toneOverride = null) => {
+  const runRealityCheck = async (snapshot) => {
     if (!snapshot.name) {
       showToast('Type what you want to buy first!', 'rose');
       return;
@@ -202,8 +202,7 @@ export default function App() {
     setVerdict(null);
 
     const activeKey = (state.apiKey || '').trim();
-    const effectiveTone = toneOverride || state.settings.bluntness;
-    const triggerObj = TRIGGERS.find((t) => t.id === snapshot.trigger);
+    const effectiveTone = state.settings.bluntness;
 
     const scrollToVerdict = () => {
       setTimeout(() => {
@@ -211,20 +210,25 @@ export default function App() {
       }, 80);
     };
 
-    const insightsForCheck = computeHistoryInsights(state.history, snapshot.category);
+    const insightsForCheck = computeHistoryInsights(
+      state.history,
+      snapshot.category,
+      Date.now(),
+      snapshot.trigger
+    );
 
-    if (!activeKey) {
-      await new Promise((r) => setTimeout(r, 320));
-      if (controller.signal.aborted) return;
-      const fallback = generateFallbackVerdict({
+    const buildLocalFallback = () =>
+      generateFallbackVerdict({
         item: snapshot.name,
         price: snapshot.price,
         category: snapshot.category,
         trigger: snapshot.trigger,
+        note: snapshot.note,
         hoursWorked: snapshot.hoursWorked,
         currency: snapshot.currency,
         bluntness: effectiveTone,
         inventory: state.inventory,
+        coolingList: state.coolingList,
         goalName,
         goalTarget,
         estimatedUses: snapshot.estimatedUses,
@@ -233,92 +237,35 @@ export default function App() {
         skipStreak: insightsForCheck.skipStreak,
         categoryRegrets: insightsForCheck.categoryRegrets
       });
+
+    if (!activeKey) {
+      await new Promise((r) => setTimeout(r, 320));
+      if (controller.signal.aborted) return;
+      const fallback = buildLocalFallback();
       setVerdict({ ...fallback, snapshot, toneUsed: effectiveTone });
       setIsAnalyzing(false);
       scrollToVerdict();
       return;
     }
 
-    const toneInstruction = {
-      gentle: 'Warm, calm, supportive, and gently logical.',
-      playful: 'Playful, witty, slightly blunt best friend who lovingly roasts impulse shopping.',
-      savage: 'Hilariously blunt, sharp de-influencer who exposes marketing hype with zero sugarcoating.'
-    }[effectiveTone];
-
-    const ownedListText =
-      state.inventory.length > 0
-        ? state.inventory.map((i) => `- ${i.name} (${i.category})`).join('\n')
-        : 'None listed yet.';
-
-    const goalContext =
-      goalName && goalTarget > 0
-        ? `- User's active savings goal: "${goalName}" (${formatMoney(goalTarget, snapshot.currency)} target; this purchase equals ${((snapshot.price / goalTarget) * 100).toFixed(1)}% of their goal)`
-        : '';
-
-    const budgetContext =
-      monthlyBudget > 0
-        ? `- Monthly fun-money budget: ${formatMoney(monthlyBudget, snapshot.currency)}/mo (${formatMoney(insightsForCheck.thisMonthSpent, snapshot.currency)} spent so far; buying this leaves ${formatMoney(monthlyBudget - insightsForCheck.thisMonthSpent - snapshot.price, snapshot.currency)})`
-        : '';
-
-    const usesContext =
-      snapshot.estimatedUses > 0
-        ? `- Estimated uses per year: ${snapshot.estimatedUses} (${formatMoney(snapshot.price / snapshot.estimatedUses, snapshot.currency)} per use)`
-        : '';
-
-    const streakContext =
-      insightsForCheck.skipStreak >= 2
-        ? `- Current skip streak: ${insightsForCheck.skipStreak} impulse purchases resisted in a row (encourage them not to break it!)`
-        : '';
-
-    const topTriggerContext = insightsForCheck.topTrigger
-      ? `- User's #1 historical trigger: ${insightsForCheck.topTrigger.label} (${insightsForCheck.topTrigger.count} logged, ${insightsForCheck.topTrigger.boughtCount} bought, ${insightsForCheck.topTrigger.regretCount} regretted)`
-      : '';
-
-    const categoryRegretContext =
-      insightsForCheck.categoryRegrets.length > 0
-        ? `- Past purchases in ${snapshot.category} the user REGRETTED: ${insightsForCheck.categoryRegrets.join(', ')}`
-        : '';
-
-    const personalPatternLines = [
-      usesContext,
-      goalContext,
-      budgetContext,
-      streakContext,
-      topTriggerContext,
-      categoryRegretContext
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    const prompt = `You are "Hold On.", an anti-impulse-buying coach.
-Tone: ${toneInstruction}
-
-The user is tempted to buy:
-- Item: "${snapshot.name}"
-- Price: ${formatMoney(snapshot.price, snapshot.currency)} (${formatHours(snapshot.hoursWorked)} of their work at ${snapshot.currency}${hourlyWage}/hr)
-- Category: ${snapshot.category}
-- Emotional/Shopping Trigger: ${triggerObj ? triggerObj.label : snapshot.trigger}
-${snapshot.note ? `- User's excuse/note: "${snapshot.note}"` : ''}
-${personalPatternLines}
-
-Items the user ALREADY OWNS:
-${ownedListText}
-
-Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema:
-{
-  "headline": "Short punchy 1-sentence verdict",
-  "realityCheck": "2-3 sentences calling out their specific trigger, the ${formatHours(snapshot.hoursWorked)} life-energy cost, and any relevant streak, budget, goal, or past regret pattern",
-  "substitutes": ["Specific item from their owned list if relevant OR common household substitute 1", "Substitute 2"],
-  "diyWorkaround": "Concrete ${snapshot.currency}0 / free way to achieve the same result or scratch the itch today",
-  "thirtyDayForecast": "1-2 sentences predicting where this item will be in 30 days"
-}`;
+    const prompt = buildRealityCheckPrompt({
+      snapshot,
+      hourlyWage,
+      bluntness: effectiveTone,
+      inventory: state.inventory,
+      coolingList: state.coolingList,
+      goalName,
+      goalTarget,
+      monthlyBudget,
+      insights: insightsForCheck
+    });
 
     try {
       const { data, model: modelUsed } = await callGeminiGenerateContent({
         apiKey: activeKey,
         model: activeModel,
         prompt,
-        temperature: 0.85,
+        temperature: 0.8,
         expectJson: true,
         signal: controller.signal,
         timeoutMs: 25000
@@ -326,13 +273,10 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
 
       const rawText = extractGeminiResponseText(data);
       const parsed = parseAiJsonResponse(rawText);
+      const normalized = normalizeAiVerdict(parsed, snapshot, state.inventory);
 
       setVerdict({
-        headline: parsed.headline || `Think twice before spending ${formatHours(snapshot.hoursWorked)} on this.`,
-        realityCheck: parsed.realityCheck || '',
-        substitutes: Array.isArray(parsed.substitutes) ? parsed.substitutes : [],
-        diyWorkaround: parsed.diyWorkaround || '',
-        thirtyDayForecast: parsed.thirtyDayForecast || '',
+        ...normalized,
         isOfflineFallback: false,
         modelUsed,
         toneUsed: effectiveTone,
@@ -345,23 +289,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
         return;
       }
       console.error('AI request failed, falling back to local engine:', err);
-      const fallback = generateFallbackVerdict({
-        item: snapshot.name,
-        price: snapshot.price,
-        category: snapshot.category,
-        trigger: snapshot.trigger,
-        hoursWorked: snapshot.hoursWorked,
-        currency: snapshot.currency,
-        bluntness: effectiveTone,
-        inventory: state.inventory,
-        goalName,
-        goalTarget,
-        estimatedUses: snapshot.estimatedUses,
-        monthlyBudget,
-        thisMonthSpent: insightsForCheck.thisMonthSpent,
-        skipStreak: insightsForCheck.skipStreak,
-        categoryRegrets: insightsForCheck.categoryRegrets
-      });
+      const fallback = buildLocalFallback();
       setVerdict({
         ...fallback,
         snapshot,
@@ -385,11 +313,11 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
 
   const addInventoryItem = (name, category) => {
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
     const exists = state.inventory.some((i) => i.name.toLowerCase() === trimmed.toLowerCase());
     if (exists) {
       showToast(`"${trimmed}" is already in your inventory.`, 'dark');
-      return;
+      return false;
     }
     setState((prev) => ({
       ...prev,
@@ -404,6 +332,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
       ]
     }));
     showToast(`Added "${trimmed}"`, 'emerald');
+    return true;
   };
 
   const editInventoryItem = (id, patch) => {
@@ -462,9 +391,11 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
       verdictSummary:
         !useFormDirectly && verdict
           ? {
+              verdictTier: verdict.verdictTier || 'pause',
               headline: verdict.headline,
               realityCheck: verdict.realityCheck,
-              diyWorkaround: verdict.diyWorkaround,
+              triggerAction: verdict.triggerAction || '',
+              ownedMatches: Array.isArray(verdict.ownedMatches) ? verdict.ownedMatches : [],
               thirtyDayForecast: verdict.thirtyDayForecast
             }
           : null
@@ -822,12 +753,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
               }
             }}
             onQuickPause={() => parkInCoolingList(72, true)}
-            onEscalateTone={() => {
-              if (!verdict?.snapshot) return;
-              const currentIdx = TONE_ORDER.indexOf(verdict.toneUsed || state.settings.bluntness);
-              const nextTone = TONE_ORDER[Math.min(TONE_ORDER.length - 1, currentIdx + 1)];
-              runRealityCheck(verdict.snapshot, nextTone);
-            }}
+            onAddInventoryItem={addInventoryItem}
             onLogDecision={(outcome) => logDecision(outcome)}
             onParkVerdict={(hrs) => parkInCoolingList(hrs)}
             onRateRegret={rateHistoryRegret}

@@ -263,16 +263,42 @@ export function CoolingOffTab({
                         )}
                         {item.verdictSummary && (
                           <>
-                            <p className="font-semibold text-zinc-800 dark:text-zinc-200">
-                              {item.verdictSummary.headline}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {item.verdictSummary.verdictTier && (
+                                <span
+                                  className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                                    item.verdictSummary.verdictTier === 'skip'
+                                      ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200'
+                                      : item.verdictSummary.verdictTier === 'reasonable'
+                                        ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200'
+                                        : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200'
+                                  }`}
+                                >
+                                  {item.verdictSummary.verdictTier === 'skip'
+                                    ? 'Strong Skip'
+                                    : item.verdictSummary.verdictTier === 'reasonable'
+                                      ? 'Urgent Need'
+                                      : 'Pause & Test'}
+                                </span>
+                              )}
+                              <p className="font-semibold text-zinc-800 dark:text-zinc-200">
+                                {item.verdictSummary.headline}
+                              </p>
+                            </div>
                             {isExpanded && (
                               <div className="space-y-1.5 pt-1 text-stone-700 dark:text-zinc-300 border-t border-stone-200 dark:border-zinc-700">
                                 {item.verdictSummary.realityCheck && <p>{item.verdictSummary.realityCheck}</p>}
-                                {item.verdictSummary.diyWorkaround && (
+                                {Array.isArray(item.verdictSummary.ownedMatches) &&
+                                  item.verdictSummary.ownedMatches.length > 0 && (
+                                    <p>
+                                      <strong className="text-zinc-900 dark:text-white">Already owned: </strong>
+                                      {item.verdictSummary.ownedMatches.map((m) => m.item).join(', ')}
+                                    </p>
+                                  )}
+                                {(item.verdictSummary.triggerAction || item.verdictSummary.diyWorkaround) && (
                                   <p className="text-emerald-800 dark:text-emerald-300">
-                                    <strong>DIY: </strong>
-                                    {item.verdictSummary.diyWorkaround}
+                                    <strong>Next step: </strong>
+                                    {item.verdictSummary.triggerAction || item.verdictSummary.diyWorkaround}
                                   </p>
                                 )}
                               </div>

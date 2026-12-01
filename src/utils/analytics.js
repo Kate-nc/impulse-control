@@ -40,7 +40,7 @@ export function getPendingRegretCheckIns(history, nowMs = Date.now(), daysThresh
     .sort((a, b) => (a.resolvedAt || 0) - (b.resolvedAt || 0));
 }
 
-export function computeHistoryInsights(history, category = '', nowMs = Date.now()) {
+export function computeHistoryInsights(history, category = '', nowMs = Date.now(), trigger = '') {
   const safeHistory = Array.isArray(history) ? history : [];
   const skipStreak = computeSkipStreak(safeHistory);
   const thisMonthSpent = computeMonthlySpend(safeHistory, nowMs);
@@ -50,24 +50,32 @@ export function computeHistoryInsights(history, category = '', nowMs = Date.now(
   const categoryRegrets = category
     ? bought.filter((h) => h.category === category && h.regretRating === 'regret').map((h) => h.name)
     : [];
+  const categoryWorthIts = category
+    ? bought.filter((h) => h.category === category && h.regretRating === 'worth_it').map((h) => h.name)
+    : [];
 
   // Find the trigger with the most bought/regret occurrences (or highest total count)
   let topTrigger = null;
+  let triggerStats = null;
   for (const t of TRIGGERS) {
     const matching = safeHistory.filter((h) => h.trigger === t.id);
     if (matching.length === 0) continue;
     const boughtCount = matching.filter((h) => h.outcome === 'bought').length;
     const regretCount = matching.filter((h) => h.regretRating === 'regret').length;
     const score = boughtCount * 2 + regretCount * 3 + matching.length;
+    const summary = {
+      id: t.id,
+      label: t.label,
+      count: matching.length,
+      boughtCount,
+      regretCount,
+      score
+    };
+    if (trigger && t.id === trigger) {
+      triggerStats = summary;
+    }
     if (!topTrigger || score > topTrigger.score) {
-      topTrigger = {
-        id: t.id,
-        label: t.label,
-        count: matching.length,
-        boughtCount,
-        regretCount,
-        score
-      };
+      topTrigger = summary;
     }
   }
 
@@ -76,7 +84,9 @@ export function computeHistoryInsights(history, category = '', nowMs = Date.now(
     thisMonthSpent,
     totalRegrets,
     categoryRegrets: categoryRegrets.slice(0, 3),
-    topTrigger
+    categoryWorthIts: categoryWorthIts.slice(0, 3),
+    topTrigger,
+    triggerStats
   };
 }
 

@@ -32,8 +32,6 @@ export const TRIGGERS = [
   { id: 'problem', label: 'Solving a real problem', emoji: '🔧' }
 ];
 
-export const TONE_ORDER = ['gentle', 'playful', 'savage'];
-
 export const QUICK_ADD_PACKS = {
   'Kitchen & Home': [
     'Cast iron skillet',
