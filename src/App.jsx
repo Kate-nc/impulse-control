@@ -9,10 +9,17 @@ import {
   getProviderModel,
   migrateAppState,
   resolvePrimaryProvider,
+  runProviderInventorySuggestions,
   runProviderRealityCheck
 } from './api/aiClient.js';
-import { generateFallbackVerdict } from './api/fallback.js';
-import { buildRealityCheckMessages } from './api/prompt.js';
+import {
+  generateFallbackVerdict,
+  generateLocalInventorySuggestions
+} from './api/fallback.js';
+import {
+  buildInventorySuggestionMessages,
+  buildRealityCheckMessages
+} from './api/prompt.js';
 import {
   computeHistoryInsights,
   getPendingRegretCheckIns,
@@ -94,6 +101,13 @@ export default function App() {
   const [verdict, setVerdict] = useState(null);
   const verdictRef = useRef(null);
   const abortControllerRef = useRef(null);
+
+  // Likely-Also-Owned suggestions state (kept at App level so tab switches preserve AI results)
+  const [suggestionsBatch, setSuggestionsBatch] = useState(null);
+  const [isRefreshingSuggestions, setIsRefreshingSuggestions] = useState(false);
+  const suggestionsAbortRef = useRef(null);
+  const seenSuggestionNamesRef = useRef([]);
+  const localRefreshSeedRef = useRef(0);
 
   const configuredProviders = useMemo(() => getConfiguredProviders(state.apiKeys), [state.apiKeys]);
   const primaryProviderId = resolvePrimaryProvider(state.settings, state.apiKeys);
@@ -350,7 +364,8 @@ export default function App() {
   const addInventoryItem = (name, category) => {
     const trimmed = name.trim();
     if (!trimmed) return false;
-    const exists = state.inventory.some((i) => i.name.toLowerCase() === trimmed.toLowerCase());
+    const lower = trimmed.toLowerCase();
+    const exists = state.inventory.some((i) => i.name.toLowerCase() === lower);
     if (exists) {
       showToast(`"${trimmed}" is already in your inventory.`, 'dark');
       return false;
@@ -365,7 +380,8 @@ export default function App() {
           addedAt: Date.now()
         },
         ...prev.inventory
-      ]
+      ],
+      dismissedSuggestions: (prev.dismissedSuggestions || []).filter((n) => n.toLowerCase() !== lower)
     }));
     showToast(`Added "${trimmed}"`, 'emerald');
     return true;
@@ -402,6 +418,178 @@ export default function App() {
         setState((prev) => ({ ...prev, inventory: [item, ...prev.inventory] }));
       }
     });
+  };
+
+  const dismissedSuggestions = useMemo(
+    () => (Array.isArray(state.dismissedSuggestions) ? state.dismissedSuggestions : []),
+    [state.dismissedSuggestions]
+  );
+
+  const displayedInventorySuggestions = useMemo(() => {
+    const ownedSet = new Set(state.inventory.map((i) => i.name.trim().toLowerCase()));
+    const dismissedSet = new Set(dismissedSuggestions.map((n) => n.trim().toLowerCase()));
+
+    if (suggestionsBatch && Array.isArray(suggestionsBatch.items)) {
+      return suggestionsBatch.items.filter((sug) => {
+        const key = sug.name.trim().toLowerCase();
+        return !ownedSet.has(key) && !dismissedSet.has(key);
+      });
+    }
+
+    return generateLocalInventorySuggestions({
+      inventory: state.inventory,
+      dismissedNames: dismissedSuggestions,
+      limit: 6,
+      seed: 0
+    });
+  }, [state.inventory, dismissedSuggestions, suggestionsBatch]);
+
+  const dismissInventorySuggestion = (name) => {
+    const trimmed = String(name || '').trim();
+    if (!trimmed) return;
+    const lower = trimmed.toLowerCase();
+
+    setState((prev) => {
+      const prevDismissed = Array.isArray(prev.dismissedSuggestions) ? prev.dismissedSuggestions : [];
+      if (prevDismissed.some((n) => n.toLowerCase() === lower)) return prev;
+      return {
+        ...prev,
+        dismissedSuggestions: [trimmed, ...prevDismissed].slice(0, 200)
+      };
+    });
+
+    showToast(`Dismissed "${trimmed}".`, 'dark', {
+      label: 'Undo',
+      onClick: () => {
+        setState((prev) => ({
+          ...prev,
+          dismissedSuggestions: (prev.dismissedSuggestions || []).filter((n) => n.toLowerCase() !== lower)
+        }));
+      }
+    });
+  };
+
+  const resetDismissedSuggestions = () => {
+    setState((prev) => ({ ...prev, dismissedSuggestions: [] }));
+    seenSuggestionNamesRef.current = [];
+    localRefreshSeedRef.current = 0;
+    setSuggestionsBatch(null);
+    showToast('Dismissed suggestions cleared.', 'dark');
+  };
+
+  const refreshInventorySuggestions = async () => {
+    if (state.inventory.length === 0) {
+      showToast('Add at least one item you own first so suggestions can match your stuff.', 'dark');
+      return;
+    }
+
+    if (suggestionsAbortRef.current) {
+      suggestionsAbortRef.current.abort();
+    }
+
+    const recordShown = (names) => {
+      const merged = [...seenSuggestionNamesRef.current];
+      const existing = new Set(merged.map((n) => n.toLowerCase()));
+      for (const n of names) {
+        const cleaned = String(n || '').trim();
+        if (cleaned && !existing.has(cleaned.toLowerCase())) {
+          existing.add(cleaned.toLowerCase());
+          merged.push(cleaned);
+        }
+      }
+      seenSuggestionNamesRef.current = merged.slice(-60);
+      return seenSuggestionNamesRef.current;
+    };
+
+    const excludeNames = recordShown(displayedInventorySuggestions.map((s) => s.name));
+
+    const applyLocalRefresh = () => {
+      localRefreshSeedRef.current += 1;
+      const nextSeed = localRefreshSeedRef.current;
+      const nextItems = generateLocalInventorySuggestions({
+        inventory: state.inventory,
+        dismissedNames: dismissedSuggestions,
+        excludeNames,
+        limit: 6,
+        seed: nextSeed
+      });
+      const prevSet = new Set(excludeNames.map((n) => n.toLowerCase()));
+      const wrappedAround = nextItems.length > 0 && nextItems.every((s) => prevSet.has(s.name.toLowerCase()));
+      if (wrappedAround) {
+        seenSuggestionNamesRef.current = nextItems.map((s) => s.name);
+      } else {
+        recordShown(nextItems.map((s) => s.name));
+      }
+      setSuggestionsBatch({
+        items: nextItems,
+        source: 'local',
+        providerUsed: null,
+        modelUsed: null
+      });
+      return nextItems;
+    };
+
+    if (!hasAnyApiKey) {
+      applyLocalRefresh();
+      return;
+    }
+
+    const controller = new AbortController();
+    suggestionsAbortRef.current = controller;
+    setIsRefreshingSuggestions(true);
+
+    const promptMessages = buildInventorySuggestionMessages({
+      inventory: state.inventory,
+      dismissedNames: dismissedSuggestions,
+      excludeNames,
+      count: 6
+    });
+
+    try {
+      const result = await runProviderInventorySuggestions({
+        apiKeys: state.apiKeys,
+        settings: state.settings,
+        promptMessages,
+        inventory: state.inventory,
+        dismissedNames: dismissedSuggestions,
+        limit: 6,
+        signal: controller.signal
+      });
+
+      if (result.ok) {
+        recordShown(result.suggestions.map((s) => s.name));
+        setSuggestionsBatch({
+          items: result.suggestions,
+          source: 'ai',
+          providerUsed: result.providerUsed,
+          modelUsed: result.modelUsed
+        });
+        if (result.failedOverFrom) {
+          const usedMeta = AI_PROVIDERS[result.providerUsed];
+          showToast(
+            `Primary model unavailable — refreshed with ${usedMeta?.shortName || result.providerUsed}.`,
+            'dark'
+          );
+        }
+        return;
+      }
+
+      const err = result.error;
+      const failedProviderId = err?.provider || primaryProviderId;
+      const failedProviderName = AI_PROVIDERS[failedProviderId]?.name || 'AI Provider';
+      const statusLabel = err?.status ? `HTTP ${err.status}` : 'Error';
+      console.error('AI inventory suggestions failed, using offline fallback:', err, result.attempts);
+      applyLocalRefresh();
+      showToast(`${failedProviderName} failed (${statusLabel}) — refreshed with offline suggestions.`, 'rose');
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      console.error('Unexpected AI inventory suggestion error:', err);
+      applyLocalRefresh();
+      showToast('AI refresh failed — used offline suggestions.', 'rose');
+    } finally {
+      if (suggestionsAbortRef.current === controller) suggestionsAbortRef.current = null;
+      setIsRefreshingSuggestions(false);
+    }
   };
 
   const parkInCoolingList = (durationHours, useFormDirectly = false) => {
@@ -562,6 +750,7 @@ export default function App() {
       inventory: state.inventory,
       coolingList: state.coolingList,
       history: state.history,
+      dismissedSuggestions: state.dismissedSuggestions || [],
       settings: state.settings
     };
     const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
@@ -580,6 +769,10 @@ export default function App() {
   };
 
   const handleResetAllData = () => {
+    if (suggestionsAbortRef.current) {
+      suggestionsAbortRef.current.abort();
+      suggestionsAbortRef.current = null;
+    }
     setState((prev) => ({
       ...DEFAULT_STATE,
       apiKey: prev.apiKey,
@@ -594,6 +787,10 @@ export default function App() {
       }
     }));
     setVerdict(null);
+    setSuggestionsBatch(null);
+    seenSuggestionNamesRef.current = [];
+    localRefreshSeedRef.current = 0;
+    setIsRefreshingSuggestions(false);
     showToast('All items, timers, and stats cleared (API keys kept).', 'dark');
   };
 
@@ -884,6 +1081,20 @@ export default function App() {
         {activeTab === 'owned' && (
           <InventoryTab
             inventory={state.inventory}
+            suggestions={displayedInventorySuggestions}
+            suggestionsSource={suggestionsBatch?.source || 'local'}
+            suggestionsProviderName={
+              suggestionsBatch?.providerUsed
+                ? AI_PROVIDERS[suggestionsBatch.providerUsed]?.shortName || suggestionsBatch.providerUsed
+                : ''
+            }
+            hasAnyApiKey={hasAnyApiKey}
+            activeProviderName={activeProviderMeta?.shortName || 'AI'}
+            isRefreshingSuggestions={isRefreshingSuggestions}
+            dismissedCount={dismissedSuggestions.length}
+            onRefreshSuggestions={refreshInventorySuggestions}
+            onDismissSuggestion={dismissInventorySuggestion}
+            onResetDismissed={resetDismissedSuggestions}
             onAddItem={addInventoryItem}
             onEditItem={editInventoryItem}
             onRemoveItem={removeInventoryItem}

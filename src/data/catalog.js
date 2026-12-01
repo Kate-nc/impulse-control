@@ -141,61 +141,111 @@ export const QUICK_ADD_PACKS = {
 
 export const SMART_ASSOCIATIONS = [
   {
-    triggers: ['skillet', 'pan', 'knife', 'air fryer', 'blender', 'pot'],
+    triggers: ['skillet', 'pan', 'knife', 'air fryer', 'blender', 'pot', 'baking', 'oven', 'container', 'cutting board', 'bowl'],
     suggestions: [
       { name: 'Wooden cutting board', category: 'Kitchen & Home', reason: 'Often owned alongside cookware' },
       { name: 'Mixing bowls', category: 'Kitchen & Home', reason: 'Pairs with kitchen prep gear' },
-      { name: 'Measuring cups & spoons', category: 'Kitchen & Home', reason: 'Common kitchen staple' }
+      { name: 'Measuring cups & spoons', category: 'Kitchen & Home', reason: 'Common kitchen staple' },
+      { name: 'Colander / strainer', category: 'Kitchen & Home', reason: 'Basic everyday cooking tool' },
+      { name: 'Silicone spatula', category: 'Kitchen & Home', reason: 'Everyday pan & baking companion' },
+      { name: 'Vegetable peeler', category: 'Kitchen & Home', reason: 'Standard kitchen drawer staple' },
+      { name: 'Box grater', category: 'Kitchen & Home', reason: 'Commonly tucked in prep cupboards' },
+      { name: 'Oven mitts', category: 'Kitchen & Home', reason: 'Pairs with oven & skillet cooking' },
+      { name: 'Kitchen scissors', category: 'Kitchen & Home', reason: 'Common everyday prep tool' },
+      { name: 'Baking parchment & foil', category: 'Kitchen & Home', reason: 'Usually kept alongside bakeware' }
     ]
   },
   {
-    triggers: ['french press', 'kettle', 'coffee', 'espresso', 'moka', 'mug'],
+    triggers: ['french press', 'kettle', 'coffee', 'espresso', 'moka', 'mug', 'tea', 'thermos'],
     suggestions: [
       { name: 'Ceramic mugs', category: 'Kitchen & Home', reason: 'Matches your coffee/tea setup' },
-      { name: 'Milk frother', category: 'Kitchen & Home', reason: 'Common home barista item' }
+      { name: 'Milk frother', category: 'Kitchen & Home', reason: 'Common home barista item' },
+      { name: 'Tea strainer / infuser', category: 'Kitchen & Home', reason: 'Often sits beside a kettle' },
+      { name: 'Coffee scoop', category: 'Kitchen & Home', reason: 'Common coffee-making staple' },
+      { name: 'Insulated travel mug', category: 'Everyday Carry', reason: 'Pairs with home coffee/tea gear' },
+      { name: 'Coasters', category: 'Home Decor', reason: 'Usually paired with mugs & hot drinks' }
     ]
   },
   {
-    triggers: ['running', 'yoga', 'resistance', 'dumbbell', 'weights', 'gym'],
+    triggers: ['running', 'yoga', 'resistance', 'dumbbell', 'weights', 'gym', 'foam roller', 'jump rope', 'bike', 'cycling', 'swim'],
     suggestions: [
       { name: 'Gym duffel bag', category: 'Hobbies & Fitness', reason: 'Goes with workout gear' },
-      { name: 'Microfiber gym towel', category: 'Hobbies & Fitness', reason: 'Matches your fitness items' }
+      { name: 'Microfiber gym towel', category: 'Hobbies & Fitness', reason: 'Matches your fitness items' },
+      { name: 'Athletic socks', category: 'Wardrobe & Shoes', reason: 'Everyday workout essential' },
+      { name: 'Joggers / sweatpants', category: 'Wardrobe & Shoes', reason: 'Usually owned with active gear' },
+      { name: 'Stretching strap', category: 'Hobbies & Fitness', reason: 'Common yoga & mobility companion' },
+      { name: 'Spare shoelaces', category: 'Wardrobe & Shoes', reason: 'Often kept with running shoes' }
     ]
   },
   {
-    triggers: ['laptop', 'keyboard', 'monitor', 'desk', 'macbook'],
+    triggers: ['laptop', 'keyboard', 'monitor', 'desk', 'macbook', 'headphone', 'usb', 'power bank', 'mouse', 'tablet', 'ipad', 'phone'],
     suggestions: [
       { name: 'Wireless mouse', category: 'Tech & Desk', reason: 'Pairs with your laptop/desk setup' },
       { name: 'External hard drive', category: 'Tech & Desk', reason: 'Common tech companion' },
-      { name: 'Cable organizer pouch', category: 'Tech & Desk', reason: 'Matches your desk gear' }
+      { name: 'Cable organizer pouch', category: 'Tech & Desk', reason: 'Matches your desk gear' },
+      { name: 'Power strip / surge protector', category: 'Tech & Desk', reason: 'Standard desk & home essential' },
+      { name: 'Spare USB-C cable', category: 'Tech & Desk', reason: 'Usually tucked in a desk drawer' },
+      { name: 'Phone wall charger', category: 'Tech & Desk', reason: 'Everyday charging staple' },
+      { name: 'Microfiber screen cloth', category: 'Tech & Desk', reason: 'Common companion for screens' },
+      { name: 'Mousepad', category: 'Tech & Desk', reason: 'Everyday desk setup staple' }
     ]
   },
   {
-    triggers: ['sneaker', 'trainer', 'boot', 'loafer', 'jacket', 'coat'],
+    triggers: ['sneaker', 'trainer', 'boot', 'loafer', 'jacket', 'coat', 'hoodie', 'tee', 'shirt', 'jean', 'sweater', 'dress'],
     suggestions: [
       { name: 'Shoe cleaning kit', category: 'Wardrobe & Shoes', reason: 'Protects existing footwear' },
-      { name: 'Lint roller', category: 'Wardrobe & Shoes', reason: 'Wardrobe care staple' }
+      { name: 'Lint roller', category: 'Wardrobe & Shoes', reason: 'Wardrobe care staple' },
+      { name: 'Everyday belt', category: 'Wardrobe & Shoes', reason: 'Basic closet staple' },
+      { name: 'Clothes hangers', category: 'Wardrobe & Shoes', reason: 'Already in most closets' },
+      { name: 'Mesh laundry bags', category: 'Kitchen & Home', reason: 'Common garment care staple' },
+      { name: 'Fabric shaver', category: 'Wardrobe & Shoes', reason: 'Keeps sweaters & knits looking fresh' }
     ]
   },
   {
-    triggers: ['cleanser', 'moisturizer', 'serum', 'sunscreen', 'spf', 'lip'],
+    triggers: ['cleanser', 'moisturizer', 'serum', 'sunscreen', 'spf', 'lip', 'hair', 'perfume', 'makeup'],
     suggestions: [
       { name: 'Reusable cotton pads', category: 'Beauty & Skincare', reason: 'Pairs with daily skincare' },
-      { name: 'Travel toiletry bag', category: 'Beauty & Skincare', reason: 'Keeps products organized' }
+      { name: 'Travel toiletry bag', category: 'Beauty & Skincare', reason: 'Keeps products organized' },
+      { name: 'Nail clippers & file', category: 'Beauty & Skincare', reason: 'Basic bathroom drawer staple' },
+      { name: 'Tweezers', category: 'Beauty & Skincare', reason: 'Common everyday grooming tool' },
+      { name: 'Hairbrush / comb', category: 'Beauty & Skincare', reason: 'Daily haircare staple' },
+      { name: 'Hand cream', category: 'Beauty & Skincare', reason: 'Often kept alongside skincare' },
+      { name: 'Hair ties / clips', category: 'Beauty & Skincare', reason: 'Usually scattered in bathroom drawers' }
     ]
   },
   {
-    triggers: ['candle', 'blanket', 'vase', 'plant', 'lamp'],
+    triggers: ['candle', 'blanket', 'vase', 'plant', 'lamp', 'rug', 'pillow', 'frame', 'art'],
     suggestions: [
       { name: 'Cushion covers', category: 'Home Decor', reason: 'Easy room refresh without buying new decor' },
-      { name: 'Coasters', category: 'Home Decor', reason: 'Common living-room staple' }
+      { name: 'Coasters', category: 'Home Decor', reason: 'Common living-room staple' },
+      { name: 'Long lighter / matches', category: 'Home Decor', reason: 'Usually kept near candles' },
+      { name: 'Plant watering can', category: 'Home Decor', reason: 'Pairs with houseplants' },
+      { name: 'Basic screwdriver / tool kit', category: 'Kitchen & Home', reason: 'Common household maintenance staple' },
+      { name: 'Tape measure', category: 'Home Decor', reason: 'Handy drawer staple for home setups' },
+      { name: 'Extension cord', category: 'Tech & Desk', reason: 'Usually already behind a desk or lamp' }
     ]
   },
   {
-    triggers: ['water bottle', 'backpack', 'tote', 'notebook', 'umbrella'],
+    triggers: ['water bottle', 'backpack', 'tote', 'notebook', 'umbrella', 'sunglasses', 'wallet', 'bag', 'pen'],
     suggestions: [
       { name: 'Zippered tech/toiletry pouch', category: 'Everyday Carry', reason: 'Fits your daily bag setup' },
-      { name: 'Portable hand sanitizer', category: 'Everyday Carry', reason: 'Everyday carry essential' }
+      { name: 'Portable hand sanitizer', category: 'Everyday Carry', reason: 'Everyday carry essential' },
+      { name: 'Foldable shopping bag', category: 'Everyday Carry', reason: 'Usually stuffed inside a tote or backpack' },
+      { name: 'Pocket tissues', category: 'Everyday Carry', reason: 'Common everyday bag staple' },
+      { name: 'Keychain / lanyard', category: 'Everyday Carry', reason: 'Everyday pocket or bag essential' },
+      { name: 'Ballpoint pens & highlighters', category: 'Everyday Carry', reason: 'Pairs with notebooks' },
+      { name: 'Spare lip balm', category: 'Beauty & Skincare', reason: 'Usually floating in a coat pocket or bag' }
+    ]
+  },
+  {
+    triggers: ['book', 'kindle', 'e-reader', 'streaming', 'library', 'sketchbook', 'marker', 'switch', 'console', 'playstation', 'xbox', 'camera'],
+    suggestions: [
+      { name: 'Bookmarks', category: 'Books & Media', reason: 'Pairs with physical books' },
+      { name: 'Pencil case / sharpener', category: 'Hobbies & Fitness', reason: 'Pairs with sketchbooks & stationery' },
+      { name: 'Spare HDMI cable', category: 'Tech & Desk', reason: 'Commonly owned with consoles or screens' },
+      { name: 'Headphone adapter', category: 'Tech & Desk', reason: 'Often tucked away with media gear' },
+      { name: 'SD card / memory card', category: 'Tech & Desk', reason: 'Common companion for cameras or consoles' },
+      { name: 'Reading light', category: 'Home Decor', reason: 'Commonly owned alongside books' }
     ]
   }
 ];
@@ -207,6 +257,7 @@ export const DEFAULT_STATE = {
     gemini: ''
   },
   onboardingDismissed: false,
+  dismissedSuggestions: [],
   inventory: [
     { id: 'seed-1', name: 'Reusable water bottle', category: 'Everyday Carry', addedAt: Date.now() },
     { id: 'seed-2', name: 'Notebook & pens', category: 'Everyday Carry', addedAt: Date.now() }
