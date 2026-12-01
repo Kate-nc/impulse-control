@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CATEGORIES, TRIGGERS } from '../data/catalog.js';
+import { AI_PROVIDERS, CATEGORIES, TRIGGERS } from '../data/catalog.js';
 import { formatHours, formatMoney } from '../utils/format.js';
 import { Icon } from './Icon.jsx';
 import { RegretCheckInCard } from './RegretCheckInCard.jsx';
@@ -31,8 +31,10 @@ function getTriggerActionHeading(verdictTier, trigger, currency) {
 
 export function RealityCheckTab({
   state,
+  hasAnyApiKey,
   hourlyWage,
   activeModel,
+  activeProviderName,
   goalName,
   goalTarget,
   monthlyBudget,
@@ -106,7 +108,7 @@ export function RealityCheckTab({
                 {state.settings.currency}
                 {hourlyWage}/hr
               </strong>
-              {state.apiKey ? '' : ' in Offline Mode'}. Set your real wage, a savings goal, or a free Gemini key in
+              {hasAnyApiKey ? '' : ' in Offline Mode'}. Set your real wage, a savings goal, or a Claude / Gemini key in
               Settings.
             </p>
           </div>
@@ -412,14 +414,18 @@ export function RealityCheckTab({
                   <Icon name="sparkles" className="w-3 h-3" />
                   <span>
                     {verdict.apiError
-                      ? 'Offline Fallback (Gemini Failed — Settings)'
-                      : 'Offline Mode — Add Key'}
+                      ? 'Offline Fallback (AI Failed — Settings)'
+                      : 'Offline Mode — Add AI Key'}
                   </span>
                 </button>
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
                   <Icon name="sparkles" className="w-3 h-3" />
-                  <span>{verdict.modelUsed || activeModel}</span>
+                  <span>
+                    {AI_PROVIDERS[verdict.providerUsed]?.shortName || activeProviderName} •{' '}
+                    {verdict.modelUsed || activeModel}
+                    {verdict.failedOverFrom ? ' (Auto-failover)' : ''}
+                  </span>
                 </span>
               )}
             </div>
@@ -438,7 +444,7 @@ export function RealityCheckTab({
                 <div className="flex items-center gap-1.5 font-extrabold text-rose-900 dark:text-rose-200">
                   <Icon name="alert" className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                   <span>
-                    Gemini API Error
+                    {verdict.apiError.providerName || 'AI'} API Error
                     {verdict.apiError.status ? ` (HTTP ${verdict.apiError.status})` : ''}
                     {verdict.apiError.model ? ` • ${verdict.apiError.model}` : ''}
                   </span>

@@ -1,13 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildRealityCheckMessages,
   buildRealityCheckPrompt,
+  detectExcusePattern,
   extractGeminiErrorInfo,
   extractGeminiResponseText,
   findOwnedInventoryMatches,
   generateFallbackVerdict,
+  getSmartFreeAlternatives,
+  getSmartInventoryPrompt,
   normalizeAiVerdict,
   parseAiJsonResponse
 } from '../src/api/gemini.js';
+import {
+  callAnthropicMessages,
+  extractAnthropicErrorInfo,
+  extractAnthropicResponseText,
+  fetchAvailableAnthropicModels
+} from '../src/api/providers/anthropic.js';
+import {
+  getConfiguredProviders,
+  migrateAppState,
+  resolvePrimaryProvider,
+  runProviderRealityCheck
+} from '../src/api/aiClient.js';
+import { DEFAULT_STATE } from '../src/data/catalog.js';
 import {
   computeHistoryInsights,
   computeMonthlySpend,
@@ -347,5 +364,300 @@ describe('behavioral analytics and backup merge', () => {
     expect(merged.inventory.map((i) => i.name)).toEqual(['Yoga Mat', 'Blender']);
     expect(merged.coolingList.map((c) => c.id)).toEqual(['c1', 'c2']);
     expect(merged.history.map((h) => h.id)).toEqual(['h2', 'h1']);
+  });
+});
+
+describe('upgraded offline fallback excuse & sub-domain intelligence', () => {
+  it('detects common impulse excuse patterns accurately', () => {
+    expect(detectExcusePattern('Adding it to hit free shipping threshold', 'Scented Candle')).toBe('shipping');
+    expect(detectExcusePattern('Saw it go viral on TikTok yesterday', 'LED Mirror')).toBe('social');
+    expect(detectExcusePattern('It is 30% off until midnight!', 'Leather Bag')).toBe('sale');
+    expect(detectExcusePattern('Had a rough week, I deserve to treat myself', 'Fancy Slippers')).toBe('comfort');
+    expect(detectExcusePattern('Will help me finally start a better routine', 'Habit Planner')).toBe('aspiration');
+    expect(detectExcusePattern('Birthday gift for my sister', 'Ceramic Vase')).toBe('gift');
+    expect(detectExcusePattern('My old kettle stopped working', 'Electric Kettle')).toBe('broken');
+  });
+
+  it('produces excuse-aware reality checks, gift softening, and cross-category cooling-off pileup warnings', () => {
+    const shippingVerdict = generateFallbackVerdict({
+      item: 'Novelty Socks',
+      price: 12,
+      category: 'Wardrobe & Shoes',
+      trigger: 'fomo',
+      note: 'Need £10 more for free shipping',
+      hoursWorked: 0.6,
+      currency: '£',
+      bluntness: 'playful'
+    });
+    expect(shippingVerdict.verdictTier).toBe('skip');
+    expect(shippingVerdict.realityCheck).toContain('free shipping');
+
+    const giftVerdict = generateFallbackVerdict({
+      item: 'Silk Scarf',
+      price: 25,
+      category: 'Wardrobe & Shoes',
+      trigger: 'fomo',
+      note: 'Birthday gift for my mum',
+      hoursWorked: 1.25,
+      currency: '£',
+      bluntness: 'playful'
+    });
+    expect(giftVerdict.verdictTier).toBe('pause');
+    expect(giftVerdict.recommendedPauseHours).toBe(24);
+    expect(giftVerdict.realityCheck.toLowerCase()).toContain('gift');
+
+    const pileupVerdict = generateFallbackVerdict({
+      item: 'Smart Plant Sensor',
+      price: 35,
+      category: 'Home Decor',
+      trigger: 'boredom',
+      hoursWorked: 1.75,
+      currency: '£',
+      bluntness: 'playful',
+      coolingList: [
+        { name: 'Mechanical Keyboard', price: 90, category: 'Tech & Desk' },
+        { name: 'Running Shoes', price: 80, category: 'Hobbies & Fitness' },
+        { name: 'Blender', price: 60, category: 'Kitchen & Home' }
+      ]
+    });
+    expect(pileupVerdict.realityCheck).toContain('3 items (£230) cooling off');
+  });
+
+  it('returns sub-domain tailored inventory prompts and free alternatives', () => {
+    expect(getSmartInventoryPrompt('Espresso tamper', 'Kitchen & Home')).toContain('French press');
+    expect(getSmartInventoryPrompt('Hair straightener', 'Beauty & Skincare')).toContain('haircare');
+    expect(getSmartFreeAlternatives('Mechanical keyboard', 'Tech & Desk', '$')[0]).toContain('employer');
+    expect(getSmartFreeAlternatives('Minimalist wall art', 'Home Decor', '$')[0]).toContain('$0');
+  });
+});
+
+describe('Anthropic Claude provider & multi-provider failover', () => {
+  it('migrates legacy Gemini single-key state cleanly into multi-provider format', () => {
+    const migrated = migrateAppState(
+      {
+        apiKey: 'AIza-legacy-key',
+        settings: { model: 'gemini-3.5-flash-lite', currency: '$' }
+      },
+      DEFAULT_STATE
+    );
+    expect(migrated.apiKeys.gemini).toBe('AIza-legacy-key');
+    expect(migrated.apiKeys.anthropic).toBe('');
+    expect(migrated.settings.aiProvider).toBe('gemini');
+    expect(migrated.settings.models.gemini).toBe('gemini-3.5-flash-lite');
+    expect(migrated.settings.models.anthropic).toBe(DEFAULT_STATE.settings.models.anthropic);
+    expect(getConfiguredProviders(migrated.apiKeys)).toEqual(['gemini']);
+    expect(resolvePrimaryProvider(migrated.settings, migrated.apiKeys)).toBe('gemini');
+  });
+
+  it('extracts Anthropic response text and maps provider-specific error hints', () => {
+    const text = extractAnthropicResponseText({
+      content: [
+        { type: 'thinking', thinking: 'internal' },
+        { type: 'text', text: '{"headline":"Pause first"}' }
+      ]
+    });
+    expect(text).toBe('{"headline":"Pause first"}');
+
+    const corsErr = extractAnthropicErrorInfo(
+      403,
+      JSON.stringify({ error: { type: 'permission_error', message: 'CORS requests are not allowed' } }),
+      'claude-haiku-5-5'
+    );
+    expect(corsErr.hint).toContain('CORS');
+
+    const overloadedErr = extractAnthropicErrorInfo(529, '{"error":{"message":"Overloaded"}}', 'claude-haiku-5-5');
+    expect(overloadedErr.hint).toContain('overloaded');
+  });
+
+  it('sends required Anthropic direct-browser CORS headers for messages and models', async () => {
+    const origFetch = globalThis.fetch;
+    const captured = [];
+    globalThis.fetch = async (url, init) => {
+      captured.push({ url, init });
+      if (url.includes('/v1/models')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: [{ id: 'claude-haiku-5-5', display_name: 'Claude Haiku 5.5' }]
+          })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          model: 'claude-haiku-5-5',
+          content: [{ type: 'text', text: '{"status":"ok"}' }]
+        })
+      };
+    };
+
+    try {
+      const msgRes = await callAnthropicMessages({
+        apiKey: 'sk-ant-test',
+        model: 'claude-haiku-5-5',
+        systemPrompt: 'Be concise',
+        userPrompt: 'Check item'
+      });
+      expect(msgRes.model).toBe('claude-haiku-5-5');
+      expect(captured[0].url).toBe('https://api.anthropic.com/v1/messages');
+      expect(captured[0].init.headers['x-api-key']).toBe('sk-ant-test');
+      expect(captured[0].init.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
+      expect(captured[0].init.headers['anthropic-version']).toBe('2023-06-01');
+      const sentBody = JSON.parse(captured[0].init.body);
+      expect(sentBody.system).toBe('Be concise');
+      expect(sentBody.messages[0].content).toBe('Check item');
+
+      const models = await fetchAvailableAnthropicModels('sk-ant-test');
+      expect(models).toEqual([{ id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (claude-haiku-5-5)' }]);
+      expect(captured[1].init.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('auto-fails over from unavailable Gemini model to Claude when both keys are configured', async () => {
+    const origFetch = globalThis.fetch;
+    const calledUrls = [];
+    const validVerdictJson = JSON.stringify({
+      verdictTier: 'pause',
+      recommendedPauseHours: 72,
+      headline: 'Park it for 72h first.',
+      realityCheck: 'Give the urge three days to fade.',
+      ownedMatches: [],
+      inventoryPrompt: 'Do you already own a spare mug?',
+      freeAlternatives: ['Use what you have'],
+      triggerAction: 'Close the tab for 10 minutes.',
+      thirtyDayForecast: 'You will likely forget it.'
+    });
+
+    globalThis.fetch = async (url) => {
+      calledUrls.push(url);
+      if (url.includes('generativelanguage.googleapis.com')) {
+        return {
+          ok: false,
+          status: 429,
+          text: async () => JSON.stringify({ error: { message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } })
+        };
+      }
+      if (url.includes('api.anthropic.com/v1/messages')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            model: 'claude-haiku-5-5',
+            content: [{ type: 'text', text: validVerdictJson }]
+          })
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+
+    try {
+      const snapshot = {
+        name: 'Travel Mug',
+        price: 30,
+        category: 'Everyday Carry',
+        trigger: 'boredom',
+        note: '',
+        estimatedUses: 0,
+        hoursWorked: 1.5,
+        currency: '£'
+      };
+      const promptMessages = buildRealityCheckMessages({
+        snapshot,
+        hourlyWage: 20,
+        bluntness: 'playful'
+      });
+
+      const result = await runProviderRealityCheck({
+        apiKeys: { gemini: 'AIza-test', anthropic: 'sk-ant-test' },
+        settings: {
+          aiProvider: 'gemini',
+          models: { gemini: 'gemini-4-hydrogen', anthropic: 'claude-haiku-5-5' },
+          autoFailover: true
+        },
+        promptMessages,
+        snapshot,
+        inventory: []
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.providerUsed).toBe('anthropic');
+      expect(result.modelUsed).toBe('claude-haiku-5-5');
+      expect(result.failedOverFrom.provider).toBe('gemini');
+      expect(result.attempts.length).toBe(2); // gemini primary + gemini backup before succeeding on claude
+      expect(calledUrls.length).toBe(3);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('skips same-provider backup model on 401 auth error and immediately tries secondary provider', async () => {
+    const origFetch = globalThis.fetch;
+    const calledUrls = [];
+    const validVerdictJson = JSON.stringify({
+      verdictTier: 'skip',
+      recommendedPauseHours: 72,
+      headline: 'Skip it.',
+      realityCheck: 'Boredom urge.',
+      ownedMatches: [],
+      inventoryPrompt: '',
+      freeAlternatives: ['Wait'],
+      triggerAction: 'Step away.',
+      thirtyDayForecast: 'Forgotten.'
+    });
+
+    globalThis.fetch = async (url) => {
+      calledUrls.push(url);
+      if (url.includes('api.anthropic.com')) {
+        return {
+          ok: false,
+          status: 401,
+          text: async () => JSON.stringify({ error: { type: 'authentication_error', message: 'Invalid x-api-key' } })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: validVerdictJson }] } }]
+        })
+      };
+    };
+
+    try {
+      const snapshot = {
+        name: 'Desk Lamp',
+        price: 40,
+        category: 'Home Decor',
+        trigger: 'aesthetic',
+        note: '',
+        estimatedUses: 0,
+        hoursWorked: 2,
+        currency: '£'
+      };
+      const promptMessages = buildRealityCheckMessages({ snapshot, hourlyWage: 20, bluntness: 'playful' });
+
+      const result = await runProviderRealityCheck({
+        apiKeys: { anthropic: 'sk-ant-bad', gemini: 'AIza-good' },
+        settings: {
+          aiProvider: 'anthropic',
+          models: { anthropic: 'claude-haiku-5-5', gemini: 'gemini-4-hydrogen' },
+          autoFailover: true
+        },
+        promptMessages,
+        snapshot,
+        inventory: []
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.providerUsed).toBe('gemini');
+      // Only 1 call to Anthropic (did not retry backup Claude model on 401) + 1 call to Gemini
+      expect(calledUrls.length).toBe(2);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });
