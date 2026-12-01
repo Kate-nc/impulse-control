@@ -18,9 +18,19 @@ const FUNCTIONAL_CLUSTERS = [
     hint: 'Already covers making hot coffee or tea without adding another counter appliance.'
   },
   {
-    id: 'tea_filter',
-    terms: ['teapot', 'infuser', 'water filter', 'brita', 'pitcher', 'carafe'],
-    hint: 'Already handles steeping or filtering drinks at home.'
+    id: 'tea_brewer',
+    terms: ['teapot', 'infuser'],
+    hint: 'Already handles steeping tea at home.'
+  },
+  {
+    id: 'water_filter',
+    terms: ['water filter', 'brita'],
+    hint: 'Already handles filtering drinking water at home.'
+  },
+  {
+    id: 'drink_server',
+    terms: ['pitcher', 'carafe'],
+    hint: 'Already handles serving drinks at home.'
   },
   {
     id: 'milk_frother',
