@@ -136,9 +136,26 @@ describe('Gemini response and error parsing', () => {
     expect(normalized.recommendedPauseHours).toBe(72);
     expect(normalized.ownedMatches).toEqual([{ item: 'French press', howToUse: 'Makes coffee already.' }]);
     expect(normalized.inventoryPrompt).toBe('');
+
+    // Drops hallucinated ownedMatches not present in user's inventory and falls back to category inventoryPrompt
+    const filtered = normalizeAiVerdict(
+      {
+        verdictTier: 'pause',
+        recommendedPauseHours: null,
+        headline: 'Hold off',
+        realityCheck: 'Think twice.',
+        ownedMatches: [{ item: 'Imaginary espresso machine', howToUse: 'Use it' }],
+        inventoryPrompt: ''
+      },
+      { category: 'Tech & Desk', hoursWorked: 6, trigger: 'boredom' },
+      [{ name: 'Laptop', category: 'Tech & Desk' }]
+    );
+    expect(filtered.recommendedPauseHours).toBe(168);
+    expect(filtered.ownedMatches).toEqual([]);
+    expect(filtered.inventoryPrompt).toContain('mouse');
   });
 
-  it('matches genuine functional inventory overlaps without forcing unrelated same-category items', () => {
+  it('matches genuine functional inventory overlaps without substring false positives', () => {
     const coffeeMatches = findOwnedInventoryMatches('Ceramic pour-over coffee dripper', 'Kitchen & Home', [
       { name: 'French press', category: 'Kitchen & Home' },
       { name: 'Electric kettle', category: 'Kitchen & Home' },
@@ -157,6 +174,25 @@ describe('Gemini response and error parsing', () => {
       { name: 'Portable power bank', category: 'Tech & Desk' }
     ]);
     expect(chargerMatches).toEqual([]);
+
+    // Ensure short cluster terms ('book', 'pan', 'coat', 'pen') do not substring-match unrelated words
+    expect(
+      findOwnedInventoryMatches('MacBook Pro stand', 'Tech & Desk', [
+        { name: 'Unread books stack', category: 'Books & Media' }
+      ])
+    ).toEqual([]);
+    expect(
+      findOwnedInventoryMatches('Cargo pants', 'Wardrobe & Shoes', [
+        { name: 'Cast iron skillet', category: 'Kitchen & Home' },
+        { name: 'Soap dispenser', category: 'Kitchen & Home' },
+        { name: 'Notebook & pens', category: 'Everyday Carry' }
+      ])
+    ).toEqual([]);
+    expect(
+      findOwnedInventoryMatches('Non-stick coated frying pan', 'Kitchen & Home', [
+        { name: 'Wool coat', category: 'Wardrobe & Shoes' }
+      ])
+    ).toEqual([]);
   });
 
   it('returns Strong Skip with top-2 prioritized signals and cooling-off awareness in offline mode', () => {
@@ -223,6 +259,24 @@ describe('Gemini response and error parsing', () => {
     });
     expect(urgentVerdict.verdictTier).toBe('reasonable');
     expect(urgentVerdict.recommendedPauseHours).toBe(0);
+
+    // Replacing a broken item that already exists in inventory should still be allowed as Reasonable
+    const brokenOwnedVerdict = generateFallbackVerdict({
+      item: 'Replacement laptop charger',
+      price: 28,
+      category: 'Tech & Desk',
+      trigger: 'problem',
+      note: 'My old charger frayed and stopped working',
+      hoursWorked: 1.4,
+      currency: '£',
+      bluntness: 'playful',
+      inventory: [{ name: 'Laptop charger', category: 'Tech & Desk' }],
+      monthlyBudget: 120,
+      thisMonthSpent: 20
+    });
+    expect(brokenOwnedVerdict.verdictTier).toBe('reasonable');
+    expect(brokenOwnedVerdict.recommendedPauseHours).toBe(0);
+    expect(brokenOwnedVerdict.ownedMatches[0].howToUse).toContain('repaired');
   });
 });
 

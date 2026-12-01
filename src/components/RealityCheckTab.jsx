@@ -591,6 +591,7 @@ export function RealityCheckTab({
                     <button
                       key={opt.hrs}
                       type="button"
+                      aria-label={isRecommended ? `${opt.label} (recommended)` : undefined}
                       onClick={() => onParkVerdict(opt.hrs)}
                       className={`flex-1 py-3 px-2 rounded-2xl bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 font-bold text-xs transition ${
                         isRecommended ? 'ring-2 ring-amber-400 ring-offset-2 dark:ring-offset-zinc-900' : ''

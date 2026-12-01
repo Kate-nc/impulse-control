@@ -310,8 +310,21 @@ const CATEGORY_INVENTORY_PROMPTS = {
   Other: 'Do you already own a basic version of this around the house that you haven’t logged yet?'
 };
 
+const BROKEN_REPLACEMENT_PATTERN =
+  /\b(broke|broken|died|dead|frayed|stopped working|ripped|torn|leaking|cracked|ran out|out of|empty|replacement)\b/i;
+
 const URGENT_NEED_PATTERN =
   /\b(broke|broken|died|dead|frayed|stopped working|ripped|torn|leaking|cracked|urgent|essential|tomorrow|need for work|emergency|ran out|out of|empty|replacement)\b/i;
+
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function sanitizePromptText(text) {
+  return String(text || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function normalizeToken(word) {
   let clean = word.toLowerCase().replace(/[^a-z0-9-]/g, '');
@@ -324,11 +337,24 @@ function normalizeToken(word) {
 }
 
 function extractTokens(text) {
-  return (text || '')
-    .toLowerCase()
-    .split(/[^a-z0-9-]+/)
-    .map(normalizeToken)
-    .filter((t) => t.length >= 3 && !STOP_WORDS.has(t));
+  const rawParts = (text || '').toLowerCase().split(/[^a-z0-9-]+/);
+  const result = [];
+  for (const part of rawParts) {
+    if (!part) continue;
+    const whole = normalizeToken(part);
+    if (whole.length >= 3 && !STOP_WORDS.has(whole)) {
+      result.push(whole);
+    }
+    if (part.includes('-')) {
+      for (const sub of part.split('-')) {
+        const subNorm = normalizeToken(sub);
+        if (subNorm.length >= 3 && !STOP_WORDS.has(subNorm)) {
+          result.push(subNorm);
+        }
+      }
+    }
+  }
+  return [...new Set(result)];
 }
 
 function getMatchingClusters(text) {
@@ -336,9 +362,11 @@ function getMatchingClusters(text) {
   const tokens = new Set(extractTokens(lower));
   return FUNCTIONAL_CLUSTERS.filter((cluster) =>
     cluster.terms.some((term) => {
-      if (term.includes(' ')) return lower.includes(term);
+      if (term.includes(' ')) {
+        return new RegExp(`\\b${escapeRegex(term)}\\b`, 'i').test(lower);
+      }
       const norm = normalizeToken(term);
-      return tokens.has(norm) || lower.includes(term);
+      return tokens.has(norm);
     })
   );
 }
@@ -404,22 +432,37 @@ export function buildRealityCheckPrompt({
   const sameCategoryOwned = inventory.filter((i) => i.category === snapshot.category);
   const otherCategoryOwned = inventory.filter((i) => i.category !== snapshot.category);
 
+  const sameOwnedCapped = sameCategoryOwned.slice(0, 40);
   const sameCategoryOwnedText =
-    sameCategoryOwned.length > 0
-      ? sameCategoryOwned.map((i) => `- ${i.name}`).join('\n')
+    sameOwnedCapped.length > 0
+      ? sameOwnedCapped.map((i) => `- ${sanitizePromptText(i.name)}`).join('\n') +
+        (sameCategoryOwned.length > 40 ? `\n- (+${sameCategoryOwned.length - 40} more items)` : '')
       : 'None listed in this category.';
 
   const otherOwnedCapped = otherCategoryOwned.slice(0, 40);
   const otherCategoryOwnedText =
     otherOwnedCapped.length > 0
-      ? otherOwnedCapped.map((i) => `- ${i.name} (${i.category})`).join('\n') +
+      ? otherOwnedCapped.map((i) => `- ${sanitizePromptText(i.name)} (${i.category})`).join('\n') +
         (otherCategoryOwned.length > 40 ? `\n- (+${otherCategoryOwned.length - 40} more items)` : '')
       : 'None listed.';
 
+  const safeItemName = sanitizePromptText(snapshot.name);
+  const safeNote = sanitizePromptText(snapshot.note);
   const usesLine =
     snapshot.estimatedUses > 0
       ? `- Estimated uses/year: ${snapshot.estimatedUses} (${formatMoney(snapshot.price / snapshot.estimatedUses, snapshot.currency)} per use)`
       : '';
+
+  const itemLines = [
+    `- Item: "${safeItemName}"`,
+    `- Price: ${formatMoney(snapshot.price, snapshot.currency)} (${formatHours(snapshot.hoursWorked)} of work at ${snapshot.currency}${hourlyWage}/hr)`,
+    `- Category: ${snapshot.category}`,
+    `- Trigger: ${triggerObj ? triggerObj.label : snapshot.trigger}`,
+    `- User's excuse/note: ${safeNote ? `"${safeNote}"` : 'None provided'}`,
+    usesLine
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const thisMonthSpent = insights.thisMonthSpent || 0;
   const budgetRemaining = monthlyBudget > 0 ? monthlyBudget - thisMonthSpent - snapshot.price : null;
@@ -502,12 +545,7 @@ Voice & Tone: ${toneInstruction}
 (Tone controls voice and humor, NOT honesty. On a "reasonable" verdict, stay grounded and witty rather than inventing fake reasons to say no.)
 
 === ITEM UNDER REVIEW ===
-- Item: "${snapshot.name}"
-- Price: ${formatMoney(snapshot.price, snapshot.currency)} (${formatHours(snapshot.hoursWorked)} of work at ${snapshot.currency}${hourlyWage}/hr)
-- Category: ${snapshot.category}
-- Trigger: ${triggerObj ? triggerObj.label : snapshot.trigger}
-- User's excuse/note: ${snapshot.note ? `"${snapshot.note}"` : 'None provided'}
-${usesLine}
+${itemLines}
 
 === PERSONAL & SPENDING CONTEXT ===
 ${combinedContext}
@@ -523,7 +561,7 @@ ${otherCategoryOwnedText}
 Pick one verdictTier:
 1. "skip" (Strong Skip): Emotional/urgency trigger (boredom, stress, FOMO, aesthetic) OR weak excuse, PLUS at least one red flag (overlapping owned item, over monthly budget, high cost-per-use, big dent in savings goal, past category regret, or similar items already in Cooling-Off). Set recommendedPauseHours to 72 or 168.
 2. "pause" (Pause & Test First — Default): Borderline wants, non-urgent "real problem" buys, upgrade-itis, FOMO on something plausible, or pricey items that can wait. Set recommendedPauseHours to: 24 (<1.5h work / quick sleep-on-it), 72 (standard / prove-it test / let sale expire), or 168 (>5h work / over budget / high-regret pattern).
-3. "reasonable" (Urgent / Essential Need): Strictly for genuine urgent or daily-essential needs that cannot reasonably wait (e.g., broken work/health/home staple), with NO direct duplicate in owned inventory and sensible cost. Never hype the buy—guard against upsells and overpaying. Set recommendedPauseHours to 0.
+3. "reasonable" (Urgent / Essential Need): Strictly for genuine urgent or daily-essential needs that cannot reasonably wait (e.g., broken work/health/home staple), with NO direct duplicate in owned inventory (unless replacing a broken or depleted item) and sensible cost. Never hype the buy—guard against upsells and overpaying. Set recommendedPauseHours to 0.
 
 === WRITING & INVENTORY RULES ===
 1. Keep every field crisp and non-repetitive—do NOT repeat the same fact across fields.
@@ -557,12 +595,15 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
 }`;
 }
 
-export function normalizeAiVerdict(parsed, snapshot = {}) {
+export function normalizeAiVerdict(parsed, snapshot = {}, inventory = null) {
   const validTiers = new Set(['skip', 'pause', 'reasonable']);
   const verdictTier = validTiers.has(parsed?.verdictTier) ? parsed.verdictTier : 'pause';
 
   const allowedPauseHours = new Set([0, 24, 72, 168]);
-  let recommendedPauseHours = Number(parsed?.recommendedPauseHours);
+  const rawPause = parsed?.recommendedPauseHours;
+  const hasExplicitPause =
+    rawPause !== null && rawPause !== undefined && rawPause !== '' && Number.isFinite(Number(rawPause));
+  let recommendedPauseHours = hasExplicitPause ? Number(rawPause) : NaN;
   if (!allowedPauseHours.has(recommendedPauseHours)) {
     if (verdictTier === 'reasonable') {
       recommendedPauseHours = 0;
@@ -575,8 +616,23 @@ export function normalizeAiVerdict(parsed, snapshot = {}) {
     }
   }
   if (verdictTier !== 'reasonable' && recommendedPauseHours === 0) {
-    recommendedPauseHours = 72;
+    recommendedPauseHours = (snapshot.hoursWorked || 0) > 5 ? 168 : 72;
   }
+
+  const ownedNamesLower = Array.isArray(inventory)
+    ? inventory
+        .map((i) => (typeof i?.name === 'string' ? i.name.trim().toLowerCase() : ''))
+        .filter((n) => n.length >= 2)
+    : null;
+
+  const isVerifiedOwnedItem = (candidate) => {
+    if (ownedNamesLower === null) return true;
+    if (ownedNamesLower.length === 0) return false;
+    const lower = candidate.toLowerCase();
+    return ownedNamesLower.some(
+      (owned) => lower === owned || lower.includes(owned) || (lower.length >= 3 && owned.includes(lower))
+    );
+  };
 
   const ownedMatches = Array.isArray(parsed?.ownedMatches)
     ? parsed.ownedMatches
@@ -589,7 +645,7 @@ export function normalizeAiVerdict(parsed, snapshot = {}) {
           const howToUse = typeof m?.howToUse === 'string' ? m.howToUse.trim() : '';
           return item ? { item, howToUse } : null;
         })
-        .filter(Boolean)
+        .filter((m) => m && isVerifiedOwnedItem(m.item))
         .slice(0, 3)
     : [];
 
@@ -603,9 +659,13 @@ export function normalizeAiVerdict(parsed, snapshot = {}) {
     .filter(Boolean)
     .slice(0, 3);
 
+  const rawInventoryPrompt =
+    typeof parsed?.inventoryPrompt === 'string' ? parsed.inventoryPrompt.trim() : '';
   const inventoryPrompt =
-    ownedMatches.length === 0 && typeof parsed?.inventoryPrompt === 'string'
-      ? parsed.inventoryPrompt.trim()
+    ownedMatches.length === 0
+      ? rawInventoryPrompt ||
+        CATEGORY_INVENTORY_PROMPTS[snapshot.category] ||
+        CATEGORY_INVENTORY_PROMPTS.Other
       : '';
 
   const headline =
@@ -655,9 +715,17 @@ export function generateFallbackVerdict({
   skipStreak = 0,
   categoryRegrets = []
 }) {
-  const ownedMatches = findOwnedInventoryMatches(item, category, inventory);
-  const hasOwnedOverlap = ownedMatches.length > 0;
-  const hasUrgentCue = trigger === 'problem' && URGENT_NEED_PATTERN.test(`${item} ${note}`);
+  const rawOwnedMatches = findOwnedInventoryMatches(item, category, inventory);
+  const hasOwnedOverlap = rawOwnedMatches.length > 0;
+  const combinedItemNote = `${item} ${note}`;
+  const isReplacingBroken = trigger === 'problem' && BROKEN_REPLACEMENT_PATTERN.test(combinedItemNote);
+  const hasUrgentCue = trigger === 'problem' && URGENT_NEED_PATTERN.test(combinedItemNote);
+  const ownedMatches = isReplacingBroken
+    ? rawOwnedMatches.map((m) => ({
+        item: m.item,
+        howToUse: 'Confirm whether your existing one can be safely repaired or covered under warranty before replacing.'
+      }))
+    : rawOwnedMatches;
 
   const budgetRemaining = monthlyBudget > 0 ? monthlyBudget - thisMonthSpent - price : null;
   const isOverBudget = monthlyBudget > 0 && budgetRemaining < 0;
@@ -679,7 +747,13 @@ export function generateFallbackVerdict({
   let verdictTier = 'pause';
   let recommendedPauseHours = 72;
 
-  if (trigger === 'problem' && hasUrgentCue && !hasOwnedOverlap && !isOverBudget && hoursWorked <= 5) {
+  if (
+    trigger === 'problem' &&
+    hasUrgentCue &&
+    (!hasOwnedOverlap || isReplacingBroken) &&
+    !isOverBudget &&
+    hoursWorked <= 5
+  ) {
     verdictTier = 'reasonable';
     recommendedPauseHours = 0;
   } else if ((isEmotionalTrigger && hasRedFlag) || (trigger === 'problem' && hasOwnedOverlap && !hasUrgentCue)) {

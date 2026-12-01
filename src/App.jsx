@@ -273,7 +273,7 @@ export default function App() {
 
       const rawText = extractGeminiResponseText(data);
       const parsed = parseAiJsonResponse(rawText);
-      const normalized = normalizeAiVerdict(parsed, snapshot);
+      const normalized = normalizeAiVerdict(parsed, snapshot, state.inventory);
 
       setVerdict({
         ...normalized,
