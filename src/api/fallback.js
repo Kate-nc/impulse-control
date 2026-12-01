@@ -54,8 +54,13 @@ const FUNCTIONAL_CLUSTERS = [
   },
   {
     id: 'kitchen_prep',
-    terms: ['knife', 'cutting board', 'chopping board', 'peeler', 'grater', 'mandoline'],
+    terms: ['knife', 'peeler', 'grater', 'mandoline'],
     hint: 'Already covers kitchen prep—give it a quick sharpen or use it before adding single-use gadgets.'
+  },
+  {
+    id: 'cutting_board',
+    terms: ['cutting board', 'chopping board'],
+    hint: 'Already provides a surface for chopping and slicing food.'
   },
   {
     id: 'kitchen_blend',
