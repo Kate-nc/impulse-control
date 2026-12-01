@@ -1,0 +1,92 @@
+export function formatMoney(amount, currency = '£') {
+  const n = Number(amount) || 0;
+  const isWhole = Math.abs(n - Math.round(n)) < 0.005;
+  return `${currency}${isWhole ? Math.round(n).toLocaleString() : n.toFixed(2)}`;
+}
+
+export function formatHours(hoursFloat) {
+  if (!hoursFloat || hoursFloat <= 0) return '0 mins';
+  const totalMins = Math.round(hoursFloat * 60);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  if (h === 0) return `${m} min${m === 1 ? '' : 's'}`;
+  if (m === 0) return `${h} hr${h === 1 ? '' : 's'}`;
+  return `${h}h ${m}m`;
+}
+
+export function formatCountdown(msRemaining) {
+  if (msRemaining <= 0) return 'Ready to decide!';
+  const totalSeconds = Math.floor(msRemaining / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (days > 0) return `${days}d ${hours}h ${minutes}m`;
+  return `${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`;
+}
+
+export function normalizeSafeUrl(raw) {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(trimmed)) return `https://${trimmed}`;
+  return '';
+}
+
+function escapeIcsText(str) {
+  return String(str || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+
+function toIcsUtcTimestamp(ms) {
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return (
+    d.getUTCFullYear() +
+    pad(d.getUTCMonth() + 1) +
+    pad(d.getUTCDate()) +
+    'T' +
+    pad(d.getUTCHours()) +
+    pad(d.getUTCMinutes()) +
+    pad(d.getUTCSeconds()) +
+    'Z'
+  );
+}
+
+export function downloadCoolingReminderIcs(item, currency) {
+  const startMs = Math.max(Date.now() + 60 * 1000, item.endsAt);
+  const endMs = startMs + 15 * 60 * 1000;
+  const lines = [
+    `Item: ${item.name} (${formatMoney(item.price, currency)} / ${formatHours(item.hoursWorked)} of work)`,
+    item.note ? `Your original excuse: ${item.note}` : '',
+    item.verdictSummary?.headline ? `Hold On. verdict: ${item.verdictSummary.headline}` : '',
+    item.url ? `Link: ${item.url}` : '',
+    'Ask yourself: do you still genuinely want this, or has the urge faded?'
+  ].filter(Boolean);
+
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Hold On.//Impulse Control//EN',
+    'BEGIN:VEVENT',
+    `UID:${item.id}@holdon.local`,
+    `DTSTAMP:${toIcsUtcTimestamp(Date.now())}`,
+    `DTSTART:${toIcsUtcTimestamp(startMs)}`,
+    `DTEND:${toIcsUtcTimestamp(endMs)}`,
+    `SUMMARY:${escapeIcsText(`Hold On. Check-In: ${item.name} (${formatMoney(item.price, currency)})`)}`,
+    `DESCRIPTION:${escapeIcsText(lines.join('\n'))}`,
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n');
+
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `hold-on-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32) || 'reminder'}.ics`;
+  a.click();
+  URL.revokeObjectURL(url);
+}

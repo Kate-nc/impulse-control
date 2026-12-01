@@ -1,0 +1,709 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { DEFAULT_GEMINI_MODEL, PRESET_GEMINI_MODELS } from '../data/catalog.js';
+import {
+  callGeminiGenerateContent,
+  extractGeminiResponseText,
+  fetchAvailableGeminiModels
+} from '../api/gemini.js';
+import { Icon } from './Icon.jsx';
+
+export function SettingsTab({
+  state,
+  activeModel,
+  onSaveApiKey,
+  onClearApiKey,
+  onUpdateSettings,
+  onExportBackup,
+  onApplyImport,
+  onResetAllData,
+  showToast
+}) {
+  const [apiKeyDraft, setApiKeyDraft] = useState(state.apiKey || '');
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [detectedModels, setDetectedModels] = useState([]);
+  const [isDetectingModels, setIsDetectingModels] = useState(false);
+  const [isTestingApi, setIsTestingApi] = useState(false);
+  const [apiTestResult, setApiTestResult] = useState(null);
+  const [customModelInput, setCustomModelInput] = useState('');
+  const [isCustomModelMode, setIsCustomModelMode] = useState(false);
+  const [hourlyWageDraft, setHourlyWageDraft] = useState(String(state.settings.hourlyWage || 20));
+  const [goalTargetDraft, setGoalTargetDraft] = useState(
+    state.settings.goalTarget ? String(state.settings.goalTarget) : ''
+  );
+  const [pendingImport, setPendingImport] = useState(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    setApiKeyDraft(state.apiKey || '');
+  }, [state.apiKey]);
+
+  useEffect(() => {
+    setHourlyWageDraft(String(state.settings.hourlyWage || 20));
+  }, [state.settings.hourlyWage]);
+
+  useEffect(() => {
+    setGoalTargetDraft(state.settings.goalTarget ? String(state.settings.goalTarget) : '');
+  }, [state.settings.goalTarget]);
+
+  const modelOptions = useMemo(() => {
+    const list = [];
+    const seen = new Set();
+    const add = (id, label) => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      list.push({ id, label });
+    };
+    detectedModels.forEach((m) => add(m.id, m.label));
+    PRESET_GEMINI_MODELS.forEach((m) => add(m.id, m.label));
+    if (activeModel && !seen.has(activeModel)) {
+      add(activeModel, `${activeModel} (Custom)`);
+    }
+    return list;
+  }, [detectedModels, activeModel]);
+
+  const handleTestApiConnection = async () => {
+    const keyToTest = (apiKeyDraft || state.apiKey || '').trim();
+    if (!keyToTest) {
+      showToast('Paste a Gemini API key first.', 'rose');
+      return;
+    }
+    if (keyToTest !== state.apiKey) {
+      onSaveApiKey(keyToTest, false);
+    }
+    setIsTestingApi(true);
+    setApiTestResult(null);
+    const startedAt = Date.now();
+    try {
+      const { data, model: modelUsed } = await callGeminiGenerateContent({
+        apiKey: keyToTest,
+        model: activeModel,
+        prompt: 'Reply with a JSON object: {"status":"ok"}',
+        temperature: 0,
+        expectJson: true,
+        timeoutMs: 20000
+      });
+      extractGeminiResponseText(data);
+      const elapsedMs = Date.now() - startedAt;
+      setApiTestResult({
+        ok: true,
+        model: modelUsed,
+        message: `Connected to ${modelUsed} in ${elapsedMs}ms.`
+      });
+      showToast(`Connected to ${modelUsed}!`, 'emerald');
+    } catch (err) {
+      setApiTestResult({
+        ok: false,
+        status: err.status || null,
+        apiStatus: err.apiStatus || '',
+        model: err.model || activeModel,
+        message: err.message || 'Connection failed',
+        hint: err.hint || ''
+      });
+      showToast(`Test failed${err.status ? ` (HTTP ${err.status})` : ''}.`, 'rose');
+    } finally {
+      setIsTestingApi(false);
+    }
+  };
+
+  const handleDetectModels = async () => {
+    const keyToUse = (apiKeyDraft || state.apiKey || '').trim();
+    if (!keyToUse) {
+      showToast('Paste a Gemini API key first.', 'rose');
+      return;
+    }
+    if (keyToUse !== state.apiKey) {
+      onSaveApiKey(keyToUse, false);
+    }
+    setIsDetectingModels(true);
+    setApiTestResult(null);
+    try {
+      const models = await fetchAvailableGeminiModels(keyToUse);
+      setDetectedModels(models);
+      if (models.length === 0) {
+        setApiTestResult({
+          ok: false,
+          model: 'models.list',
+          message: 'No generateContent-capable Gemini models were returned for this key.',
+          hint: 'Check your project permissions and billing status in Google AI Studio.'
+        });
+      } else {
+        const hasCurrent = models.some((m) => m.id === activeModel);
+        setApiTestResult({
+          ok: true,
+          model: activeModel,
+          message: `Found ${models.length} available Gemini model${models.length === 1 ? '' : 's'} for your key.${
+            hasCurrent ? '' : ` Note: "${activeModel}" was not in the returned list—pick one from the dropdown above.`
+          }`
+        });
+        showToast(`Loaded ${models.length} available models!`, 'emerald');
+      }
+    } catch (err) {
+      setApiTestResult({
+        ok: false,
+        status: err.status || null,
+        apiStatus: err.apiStatus || '',
+        model: 'models.list',
+        message: err.message || 'Could not list models',
+        hint: err.hint || ''
+      });
+      showToast(`Could not load models${err.status ? ` (HTTP ${err.status})` : ''}.`, 'rose');
+    } finally {
+      setIsDetectingModels(false);
+    }
+  };
+
+  const handleImportFileSelected = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.target.result);
+        if (!parsed || typeof parsed !== 'object') {
+          throw new Error('Not a JSON object');
+        }
+        const hasKnownField =
+          Array.isArray(parsed.inventory) ||
+          Array.isArray(parsed.coolingList) ||
+          Array.isArray(parsed.history) ||
+          (parsed.settings && typeof parsed.settings === 'object');
+        if (!hasKnownField) {
+          throw new Error('Missing Hold On. backup fields');
+        }
+        setPendingImport({
+          fileName: file.name,
+          data: parsed,
+          counts: {
+            inventory: Array.isArray(parsed.inventory) ? parsed.inventory.length : 0,
+            coolingList: Array.isArray(parsed.coolingList) ? parsed.coolingList.length : 0,
+            history: Array.isArray(parsed.history) ? parsed.history.length : 0
+          }
+        });
+      } catch {
+        showToast('Invalid backup file format.', 'rose');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const commitHourlyWage = () => {
+    const parsed = parseFloat(hourlyWageDraft);
+    const valid = Number.isFinite(parsed) && parsed >= 1 ? parsed : 20;
+    setHourlyWageDraft(String(valid));
+    onUpdateSettings({ hourlyWage: valid });
+  };
+
+  const commitGoalTarget = () => {
+    const parsed = parseFloat(goalTargetDraft);
+    const valid = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    setGoalTargetDraft(valid > 0 ? String(valid) : '');
+    onUpdateSettings({ goalTarget: valid });
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Gemini API Key (Bring Your Own Key) */}
+      <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 sm:p-6 shadow-sm space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Icon name="key" className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+              <h2 className="text-base font-extrabold text-zinc-900 dark:text-white">
+                Gemini AI Key (Stored Privately in Browser)
+              </h2>
+            </div>
+            <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1 leading-relaxed">
+              Paste your free API key from{' '}
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noreferrer"
+                className="underline font-semibold text-zinc-900 dark:text-white"
+              >
+                aistudio.google.com/apikey
+              </a>
+              . It is saved only in your browser’s <code>localStorage</code> and is never uploaded to GitHub.
+            </p>
+          </div>
+          <span
+            className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold ${
+              state.apiKey
+                ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
+                : 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300'
+            }`}
+          >
+            {state.apiKey ? 'Key Active' : 'Offline Mode'}
+          </span>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <label htmlFor="settings-api-key" className="sr-only">
+              Gemini API Key
+            </label>
+            <input
+              id="settings-api-key"
+              type={showApiKey ? 'text' : 'password'}
+              value={apiKeyDraft}
+              onChange={(e) => setApiKeyDraft(e.target.value)}
+              placeholder="AIzaSy..."
+              className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+            />
+            <button
+              type="button"
+              onClick={() => setShowApiKey(!showApiKey)}
+              aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+            >
+              <Icon name={showApiKey ? 'eyeOff' : 'eye'} className="w-4 h-4" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onSaveApiKey(apiKeyDraft.trim(), true);
+              setApiTestResult(null);
+            }}
+            className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition"
+          >
+            Save Key
+          </button>
+          {state.apiKey && (
+            <button
+              type="button"
+              onClick={() => {
+                setApiKeyDraft('');
+                setDetectedModels([]);
+                setApiTestResult(null);
+                onClearApiKey();
+              }}
+              className="px-3 py-2.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 transition"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+
+        {/* Gemini Model Selector & Diagnostics */}
+        <div className="pt-3 border-t border-stone-100 dark:border-zinc-800 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <label
+                htmlFor="settings-model-select"
+                className="block text-xs font-bold text-stone-700 dark:text-zinc-300"
+              >
+                Gemini Model
+              </label>
+              <p className="text-[11px] text-stone-600 dark:text-zinc-400">
+                Default: <code>{DEFAULT_GEMINI_MODEL}</code> (thinking: low). Pick a model below or enter any custom ID.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsCustomModelMode(!isCustomModelMode);
+                setCustomModelInput(activeModel);
+              }}
+              className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white underline"
+            >
+              {isCustomModelMode ? 'Use dropdown' : 'Enter custom model ID'}
+            </button>
+          </div>
+
+          {isCustomModelMode ? (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="settings-model-select"
+                type="text"
+                value={customModelInput}
+                onChange={(e) => setCustomModelInput(e.target.value)}
+                placeholder="e.g. gemini-4-hydrogen"
+                className="flex-1 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const cleaned = customModelInput.trim().replace(/^models\//, '');
+                  if (!cleaned) {
+                    showToast('Enter a valid model ID.', 'rose');
+                    return;
+                  }
+                  onUpdateSettings({ model: cleaned });
+                  setApiTestResult(null);
+                  setIsCustomModelMode(false);
+                  showToast(`Model set to ${cleaned}`, 'emerald');
+                }}
+                className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition"
+              >
+                Use Model
+              </button>
+            </div>
+          ) : (
+            <select
+              id="settings-model-select"
+              value={activeModel}
+              onChange={(e) => {
+                const nextModel = e.target.value;
+                onUpdateSettings({ model: nextModel });
+                setApiTestResult(null);
+                showToast(`Model set to ${nextModel}`, 'emerald');
+              }}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+            >
+              {modelOptions.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={isTestingApi}
+              onClick={handleTestApiConnection}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold transition flex items-center gap-1.5"
+            >
+              <Icon name="sparkles" className="w-3.5 h-3.5" />
+              <span>{isTestingApi ? 'Testing...' : 'Test Connection'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isDetectingModels}
+              onClick={handleDetectModels}
+              className="px-3.5 py-2 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 disabled:opacity-60 text-zinc-900 dark:text-zinc-200 text-xs font-bold transition flex items-center gap-1.5"
+            >
+              <Icon name="refresh" className="w-3.5 h-3.5" />
+              <span>{isDetectingModels ? 'Loading Models...' : 'Detect Available Models'}</span>
+            </button>
+          </div>
+
+          {apiTestResult && (
+            <div
+              className={`rounded-2xl p-3.5 text-xs space-y-1 border ${
+                apiTestResult.ok
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-950 dark:text-emerald-100'
+                  : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-950 dark:text-rose-100'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 font-extrabold">
+                <Icon
+                  name={apiTestResult.ok ? 'check' : 'alert'}
+                  className={`w-4 h-4 shrink-0 ${
+                    apiTestResult.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                />
+                <span>
+                  {apiTestResult.ok
+                    ? 'Connection OK'
+                    : `Failed${apiTestResult.status ? ` (HTTP ${apiTestResult.status})` : ''}${
+                        apiTestResult.model ? ` • ${apiTestResult.model}` : ''
+                      }`}
+                </span>
+              </div>
+              <p
+                className={
+                  apiTestResult.ok
+                    ? 'text-emerald-900 dark:text-emerald-200'
+                    : 'font-mono text-[11px] text-rose-800 dark:text-rose-300 break-words'
+                }
+              >
+                {apiTestResult.message}
+              </p>
+              {apiTestResult.hint && (
+                <p className="text-rose-900/90 dark:text-rose-200/90 leading-relaxed">{apiTestResult.hint}</p>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Personal Preferences & Savings Goal */}
+      <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 sm:p-6 space-y-5">
+        <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">Preferences</h3>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">Currency</span>
+            <div className="grid grid-cols-3 gap-2">
+              {['£', '$', '€'].map((sym) => (
+                <button
+                  key={sym}
+                  type="button"
+                  onClick={() => onUpdateSettings({ currency: sym })}
+                  className={`py-2 rounded-xl text-sm font-extrabold border transition ${
+                    state.settings.currency === sym
+                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                      : 'bg-stone-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700'
+                  }`}
+                >
+                  {sym}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="settings-hourly-wage"
+              className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5"
+            >
+              Hourly Wage (After Tax)
+            </label>
+            <input
+              id="settings-hourly-wage"
+              type="number"
+              inputMode="decimal"
+              min="1"
+              step="0.5"
+              value={hourlyWageDraft}
+              onChange={(e) => {
+                setHourlyWageDraft(e.target.value);
+                const parsed = parseFloat(e.target.value);
+                if (Number.isFinite(parsed) && parsed >= 1) {
+                  onUpdateSettings({ hourlyWage: parsed });
+                }
+              }}
+              onBlur={commitHourlyWage}
+              className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+            />
+          </div>
+        </div>
+
+        {/* Savings Goal */}
+        <div className="pt-4 border-t border-stone-100 dark:border-zinc-800 space-y-3">
+          <div className="flex items-center gap-2">
+            <Icon name="target" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <div>
+              <div className="text-xs font-bold text-stone-800 dark:text-zinc-200">Savings Goal (Optional)</div>
+              <p className="text-[11px] text-stone-600 dark:text-zinc-400">
+                Shows what percentage of your goal an impulse purchase would steal.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="settings-goal-name"
+                className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
+              >
+                Goal Name
+              </label>
+              <input
+                id="settings-goal-name"
+                type="text"
+                value={state.settings.goalName || ''}
+                onChange={(e) => onUpdateSettings({ goalName: e.target.value })}
+                placeholder="e.g., Japan Trip, Emergency Fund..."
+                className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-medium text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="settings-goal-target"
+                className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
+              >
+                Target ({state.settings.currency})
+              </label>
+              <input
+                id="settings-goal-target"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                value={goalTargetDraft}
+                onChange={(e) => {
+                  setGoalTargetDraft(e.target.value);
+                  const parsed = parseFloat(e.target.value);
+                  onUpdateSettings({ goalTarget: Number.isFinite(parsed) && parsed > 0 ? parsed : 0 });
+                }}
+                onBlur={commitGoalTarget}
+                placeholder="1500"
+                className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Tone & Appearance */}
+        <div className="pt-4 border-t border-stone-100 dark:border-zinc-800 space-y-4">
+          <div>
+            <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">
+              De-Influencer Tone
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {[
+                { id: 'gentle', label: 'Gentle Nudge', desc: 'Calm & supportive' },
+                { id: 'playful', label: 'Playfully Blunt', desc: 'Witty best-friend roast' },
+                { id: 'savage', label: 'Full Roast', desc: 'Zero sugarcoating' }
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => onUpdateSettings({ bluntness: t.id })}
+                  className={`p-3 rounded-2xl border text-left transition ${
+                    state.settings.bluntness === t.id
+                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                      : 'bg-stone-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700'
+                  }`}
+                >
+                  <div className="text-xs font-extrabold">{t.label}</div>
+                  <div
+                    className={`text-[11px] mt-0.5 ${
+                      state.settings.bluntness === t.id
+                        ? 'text-stone-300 dark:text-zinc-600'
+                        : 'text-stone-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    {t.desc}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">Appearance</span>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'light', label: 'Light' },
+                { id: 'dark', label: 'Dark' },
+                { id: 'system', label: 'System' }
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onUpdateSettings({ theme: opt.id })}
+                  className={`py-2 rounded-xl text-xs font-bold border transition ${
+                    (state.settings.theme || 'light') === opt.id
+                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                      : 'bg-stone-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Export / Import Backup & Reset */}
+      <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 sm:p-6 space-y-4">
+        <div>
+          <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">Backup, Portability &amp; Data</h3>
+          <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5">
+            Your data automatically saves to this browser. Export a JSON backup anytime (API keys are excluded).
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            onClick={onExportBackup}
+            className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition flex items-center gap-1.5"
+          >
+            <Icon name="download" className="w-4 h-4" />
+            <span>Export Backup (.json)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="px-4 py-2.5 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 text-zinc-900 dark:text-zinc-100 text-xs font-bold transition flex items-center gap-1.5"
+          >
+            <Icon name="upload" className="w-4 h-4" />
+            <span>Import Backup</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportFileSelected}
+            className="hidden"
+          />
+        </div>
+
+        {pendingImport && (
+          <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-2xl p-4 text-xs space-y-2.5">
+            <div className="font-extrabold text-amber-950 dark:text-amber-200">
+              Ready to import: {pendingImport.fileName}
+            </div>
+            <p className="text-amber-900 dark:text-amber-300">
+              Found <strong>{pendingImport.counts.inventory}</strong> inventory items,{' '}
+              <strong>{pendingImport.counts.coolingList}</strong> cooling-off items, and{' '}
+              <strong>{pendingImport.counts.history}</strong> history records.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onApplyImport(pendingImport.data, 'merge');
+                  setPendingImport(null);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition"
+              >
+                Merge with existing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onApplyImport(pendingImport.data, 'replace');
+                  setPendingImport(null);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition"
+              >
+                Replace all data
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                className="px-3.5 py-2 rounded-xl border border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200 font-bold transition"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="pt-3 border-t border-stone-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-stone-600 dark:text-zinc-400">
+            Want a clean slate? Clears inventory, timers, and stats (keeps your API key).
+          </span>
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition"
+            >
+              Reset App Data
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onResetAllData();
+                  setConfirmReset(false);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition"
+              >
+                Confirm Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="px-3 py-1.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
