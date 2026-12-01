@@ -91,15 +91,30 @@ export function computeHistoryInsights(history, category = '', nowMs = Date.now(
 }
 
 export function mergeBackupData(prevState, parsed, mode, defaultSettings) {
+  const mergeSettings = (base) => {
+    if (!parsed.settings) return prevState.settings;
+    const mergedModels = {
+      ...(defaultSettings?.models || {}),
+      ...(prevState.settings?.models || {}),
+      ...(parsed.settings?.models || {})
+    };
+    if (parsed.settings?.model && !parsed.settings?.models?.gemini) {
+      mergedModels.gemini = parsed.settings.model;
+    }
+    return {
+      ...base,
+      ...parsed.settings,
+      models: mergedModels
+    };
+  };
+
   if (mode === 'replace') {
     return {
       ...prevState,
       inventory: Array.isArray(parsed.inventory) ? parsed.inventory : prevState.inventory,
       coolingList: Array.isArray(parsed.coolingList) ? parsed.coolingList : prevState.coolingList,
       history: Array.isArray(parsed.history) ? parsed.history : prevState.history,
-      settings: parsed.settings
-        ? { ...defaultSettings, ...prevState.settings, ...parsed.settings }
-        : prevState.settings
+      settings: mergeSettings({ ...defaultSettings, ...prevState.settings })
     };
   }
 
@@ -132,6 +147,6 @@ export function mergeBackupData(prevState, parsed, mode, defaultSettings) {
     inventory: mergedInv,
     coolingList: mergedCool,
     history: mergedHist,
-    settings: parsed.settings ? { ...prevState.settings, ...parsed.settings } : prevState.settings
+    settings: mergeSettings(prevState.settings)
   };
 }

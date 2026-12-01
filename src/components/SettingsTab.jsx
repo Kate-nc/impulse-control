@@ -1,26 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_GEMINI_MODEL, PRESET_GEMINI_MODELS } from '../data/catalog.js';
+import { AI_PROVIDERS, AI_PROVIDER_IDS } from '../data/catalog.js';
 import {
-  callGeminiGenerateContent,
-  extractGeminiResponseText,
-  fetchAvailableGeminiModels
-} from '../api/gemini.js';
+  detectProviderModels,
+  getProviderModel,
+  testProviderConnection
+} from '../api/aiClient.js';
 import { Icon } from './Icon.jsx';
 
 export function SettingsTab({
   state,
-  activeModel,
-  onSaveApiKey,
-  onClearApiKey,
+  primaryProviderId,
+  configuredProviders,
+  onSaveProviderKey,
+  onUpdateProviderModel,
   onUpdateSettings,
   onExportBackup,
   onApplyImport,
   onResetAllData,
   showToast
 }) {
-  const [apiKeyDraft, setApiKeyDraft] = useState(state.apiKey || '');
+  const [selectedProvider, setSelectedProvider] = useState(
+    () => primaryProviderId || state.settings.aiProvider || 'anthropic'
+  );
+  const [apiKeyDraft, setApiKeyDraft] = useState(() => state.apiKeys?.[selectedProvider] || '');
   const [showApiKey, setShowApiKey] = useState(false);
-  const [detectedModels, setDetectedModels] = useState([]);
+  const [detectedByProvider, setDetectedByProvider] = useState({});
   const [isDetectingModels, setIsDetectingModels] = useState(false);
   const [isTestingApi, setIsTestingApi] = useState(false);
   const [apiTestResult, setApiTestResult] = useState(null);
@@ -37,9 +41,20 @@ export function SettingsTab({
   const [confirmReset, setConfirmReset] = useState(false);
   const fileInputRef = useRef(null);
 
+  const providerMeta = AI_PROVIDERS[selectedProvider] || AI_PROVIDERS.anthropic;
+  const savedKeyForProvider = (state.apiKeys?.[selectedProvider] || '').trim();
+  const activeModelForProvider = getProviderModel(state.settings, selectedProvider);
+  const detectedModels = detectedByProvider[selectedProvider] || [];
+
   useEffect(() => {
-    setApiKeyDraft(state.apiKey || '');
-  }, [state.apiKey]);
+    setApiKeyDraft(savedKeyForProvider);
+  }, [selectedProvider, savedKeyForProvider]);
+
+  useEffect(() => {
+    setShowApiKey(false);
+    setIsCustomModelMode(false);
+    setApiTestResult(null);
+  }, [selectedProvider]);
 
   useEffect(() => {
     setHourlyWageDraft(String(state.settings.hourlyWage || 20));
@@ -62,40 +77,36 @@ export function SettingsTab({
       list.push({ id, label });
     };
     detectedModels.forEach((m) => add(m.id, m.label));
-    PRESET_GEMINI_MODELS.forEach((m) => add(m.id, m.label));
-    if (activeModel && !seen.has(activeModel)) {
-      add(activeModel, `${activeModel} (Custom)`);
+    providerMeta.presetModels.forEach((m) => add(m.id, m.label));
+    if (activeModelForProvider && !seen.has(activeModelForProvider)) {
+      add(activeModelForProvider, `${activeModelForProvider} (Custom)`);
     }
     return list;
-  }, [detectedModels, activeModel]);
+  }, [detectedModels, providerMeta, activeModelForProvider]);
 
   const handleTestApiConnection = async () => {
-    const keyToTest = (apiKeyDraft || state.apiKey || '').trim();
+    const keyToTest = (apiKeyDraft || savedKeyForProvider || '').trim();
     if (!keyToTest) {
-      showToast('Paste a Gemini API key first.', 'rose');
+      showToast(`Paste a ${providerMeta.name} API key first.`, 'rose');
       return;
     }
-    if (keyToTest !== state.apiKey) {
-      onSaveApiKey(keyToTest, false);
+    if (keyToTest !== savedKeyForProvider) {
+      onSaveProviderKey(selectedProvider, keyToTest, false);
     }
     setIsTestingApi(true);
     setApiTestResult(null);
     const startedAt = Date.now();
     try {
-      const { data, model: modelUsed } = await callGeminiGenerateContent({
+      const { modelUsed } = await testProviderConnection({
+        providerId: selectedProvider,
         apiKey: keyToTest,
-        model: activeModel,
-        prompt: 'Reply with a JSON object: {"status":"ok"}',
-        temperature: 0,
-        expectJson: true,
-        timeoutMs: 20000
+        model: activeModelForProvider
       });
-      extractGeminiResponseText(data);
       const elapsedMs = Date.now() - startedAt;
       setApiTestResult({
         ok: true,
         model: modelUsed,
-        message: `Connected to ${modelUsed} in ${elapsedMs}ms.`
+        message: `Connected to ${providerMeta.shortName} (${modelUsed}) in ${elapsedMs}ms.`
       });
       showToast(`Connected to ${modelUsed}!`, 'emerald');
     } catch (err) {
@@ -103,7 +114,7 @@ export function SettingsTab({
         ok: false,
         status: err.status || null,
         apiStatus: err.apiStatus || '',
-        model: err.model || activeModel,
+        model: err.model || activeModelForProvider,
         message: err.message || 'Connection failed',
         hint: err.hint || ''
       });
@@ -114,33 +125,36 @@ export function SettingsTab({
   };
 
   const handleDetectModels = async () => {
-    const keyToUse = (apiKeyDraft || state.apiKey || '').trim();
+    const keyToUse = (apiKeyDraft || savedKeyForProvider || '').trim();
     if (!keyToUse) {
-      showToast('Paste a Gemini API key first.', 'rose');
+      showToast(`Paste a ${providerMeta.name} API key first.`, 'rose');
       return;
     }
-    if (keyToUse !== state.apiKey) {
-      onSaveApiKey(keyToUse, false);
+    if (keyToUse !== savedKeyForProvider) {
+      onSaveProviderKey(selectedProvider, keyToUse, false);
     }
     setIsDetectingModels(true);
     setApiTestResult(null);
     try {
-      const models = await fetchAvailableGeminiModels(keyToUse);
-      setDetectedModels(models);
+      const models = await detectProviderModels({
+        providerId: selectedProvider,
+        apiKey: keyToUse
+      });
+      setDetectedByProvider((prev) => ({ ...prev, [selectedProvider]: models }));
       if (models.length === 0) {
         setApiTestResult({
           ok: false,
           model: 'models.list',
-          message: 'No generateContent-capable Gemini models were returned for this key.',
-          hint: 'Check your project permissions and billing status in Google AI Studio.'
+          message: `No compatible ${providerMeta.shortName} models were returned for this key.`,
+          hint: `Check your account permissions and billing status in ${providerMeta.name}.`
         });
       } else {
-        const hasCurrent = models.some((m) => m.id === activeModel);
+        const hasCurrent = models.some((m) => m.id === activeModelForProvider);
         setApiTestResult({
           ok: true,
-          model: activeModel,
-          message: `Found ${models.length} available Gemini model${models.length === 1 ? '' : 's'} for your key.${
-            hasCurrent ? '' : ` Note: "${activeModel}" was not in the returned list—pick one from the dropdown above.`
+          model: activeModelForProvider,
+          message: `Found ${models.length} available ${providerMeta.shortName} model${models.length === 1 ? '' : 's'} for your key.${
+            hasCurrent ? '' : ` Note: "${activeModelForProvider}" was not in the returned list—pick one from the dropdown above.`
           }`
         });
         showToast(`Loaded ${models.length} available models!`, 'emerald');
@@ -218,221 +232,334 @@ export function SettingsTab({
 
   return (
     <div className="space-y-6">
-      {/* Gemini API Key (Bring Your Own Key) */}
+      {/* Multi-Provider AI Settings (Bring Your Own Key) */}
       <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 sm:p-6 shadow-sm space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <Icon name="key" className="w-4 h-4 text-rose-600 dark:text-rose-400" />
               <h2 className="text-base font-extrabold text-zinc-900 dark:text-white">
-                Gemini AI Key (Stored Privately in Browser)
+                AI Providers (Stored Privately in Browser)
               </h2>
             </div>
             <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1 leading-relaxed">
-              Paste your free API key from{' '}
-              <a
-                href="https://aistudio.google.com/apikey"
-                target="_blank"
-                rel="noreferrer"
-                className="underline font-semibold text-zinc-900 dark:text-white"
-              >
-                aistudio.google.com/apikey
-              </a>
-              . It is saved only in your browser’s <code>localStorage</code> and is never uploaded to GitHub.
+              Connect Anthropic Claude, Google Gemini, or both. Whichever key you save first becomes your default—and you
+              can switch your primary provider anytime.
             </p>
           </div>
           <span
             className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-              state.apiKey
+              configuredProviders.length > 0
                 ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
                 : 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300'
             }`}
           >
-            {state.apiKey ? 'Key Active' : 'Offline Mode'}
+            {configuredProviders.length === 2
+              ? '2 Providers Ready'
+              : configuredProviders.length === 1
+                ? `${AI_PROVIDERS[configuredProviders[0]]?.shortName} Active`
+                : 'Offline Mode'}
           </span>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
-            <label htmlFor="settings-api-key" className="sr-only">
-              Gemini API Key
-            </label>
-            <input
-              id="settings-api-key"
-              type={showApiKey ? 'text' : 'password'}
-              value={apiKeyDraft}
-              onChange={(e) => setApiKeyDraft(e.target.value)}
-              placeholder="AIzaSy..."
-              className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
-            />
-            <button
-              type="button"
-              onClick={() => setShowApiKey(!showApiKey)}
-              aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-            >
-              <Icon name={showApiKey ? 'eyeOff' : 'eye'} className="w-4 h-4" />
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              onSaveApiKey(apiKeyDraft.trim(), true);
-              setApiTestResult(null);
-            }}
-            className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition"
-          >
-            Save Key
-          </button>
-          {state.apiKey && (
-            <button
-              type="button"
-              onClick={() => {
-                setApiKeyDraft('');
-                setDetectedModels([]);
-                setApiTestResult(null);
-                onClearApiKey();
-              }}
-              className="px-3 py-2.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 transition"
-            >
-              Clear
-            </button>
-          )}
+        {/* Provider Switcher */}
+        <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="AI providers">
+          {AI_PROVIDER_IDS.map((pid) => {
+            const meta = AI_PROVIDERS[pid];
+            const hasKey = Boolean((state.apiKeys?.[pid] || '').trim());
+            const isPrimary = primaryProviderId === pid;
+            const isSelected = selectedProvider === pid;
+            return (
+              <button
+                key={pid}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                disabled={isTestingApi || isDetectingModels}
+                onClick={() => setSelectedProvider(pid)}
+                className={`p-3 rounded-2xl border text-left transition flex items-center justify-between gap-2 ${
+                  isSelected
+                    ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                    : 'bg-stone-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-700'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold flex items-center gap-1.5">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        hasKey ? 'bg-emerald-400' : 'bg-stone-300 dark:bg-zinc-600'
+                      }`}
+                    />
+                    <span className="truncate">{meta.name}</span>
+                  </div>
+                  <div
+                    className={`text-[10px] mt-0.5 ${
+                      isSelected
+                        ? 'text-stone-300 dark:text-zinc-600'
+                        : 'text-stone-500 dark:text-zinc-400'
+                    }`}
+                  >
+                    {isPrimary ? 'Primary provider' : hasKey ? 'Backup ready' : 'Not configured'}
+                  </div>
+                </div>
+                {isPrimary && (
+                  <span
+                    className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      isSelected
+                        ? 'bg-white/15 dark:bg-zinc-900/15 text-white dark:text-zinc-900'
+                        : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
+                    }`}
+                  >
+                    Default
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Gemini Model Selector & Diagnostics */}
-        <div className="pt-3 border-t border-stone-100 dark:border-zinc-800 space-y-3">
+        {/* Selected Provider Key Panel */}
+        <div className="rounded-2xl bg-stone-50/70 dark:bg-zinc-800/40 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <label
-                htmlFor="settings-model-select"
-                className="block text-xs font-bold text-stone-700 dark:text-zinc-300"
+            <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed">
+              Get a key from{' '}
+              <a
+                href={providerMeta.keyUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="underline font-semibold text-zinc-900 dark:text-white"
               >
-                Gemini Model
-              </label>
-              <p className="text-[11px] text-stone-600 dark:text-zinc-400">
-                Default: <code>{DEFAULT_GEMINI_MODEL}</code> (thinking: low). Pick a model below or enter any custom ID.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setIsCustomModelMode(!isCustomModelMode);
-                setCustomModelInput(activeModel);
-              }}
-              className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white underline"
-            >
-              {isCustomModelMode ? 'Use dropdown' : 'Enter custom model ID'}
-            </button>
-          </div>
-
-          {isCustomModelMode ? (
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                id="settings-model-select"
-                type="text"
-                value={customModelInput}
-                onChange={(e) => setCustomModelInput(e.target.value)}
-                placeholder="e.g. gemini-4-hydrogen"
-                className="flex-1 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
-              />
+                {providerMeta.keyUrlLabel}
+              </a>
+              . {providerMeta.browserNote}
+            </p>
+            {savedKeyForProvider && primaryProviderId !== selectedProvider && (
               <button
                 type="button"
                 onClick={() => {
-                  const cleaned = customModelInput.trim().replace(/^models\//, '');
-                  if (!cleaned) {
-                    showToast('Enter a valid model ID.', 'rose');
-                    return;
-                  }
-                  onUpdateSettings({ model: cleaned });
-                  setApiTestResult(null);
-                  setIsCustomModelMode(false);
-                  showToast(`Model set to ${cleaned}`, 'emerald');
+                  onUpdateSettings({ aiProvider: selectedProvider });
+                  showToast(`${providerMeta.name} set as primary provider.`, 'emerald');
                 }}
-                className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition"
+                className="shrink-0 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition"
               >
-                Use Model
+                Set as Primary
               </button>
-            </div>
-          ) : (
-            <select
-              id="settings-model-select"
-              value={activeModel}
-              onChange={(e) => {
-                const nextModel = e.target.value;
-                onUpdateSettings({ model: nextModel });
-                setApiTestResult(null);
-                showToast(`Model set to ${nextModel}`, 'emerald');
-              }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
-            >
-              {modelOptions.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          )}
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={isTestingApi}
-              onClick={handleTestApiConnection}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold transition flex items-center gap-1.5"
-            >
-              <Icon name="sparkles" className="w-3.5 h-3.5" />
-              <span>{isTestingApi ? 'Testing...' : 'Test Connection'}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isDetectingModels}
-              onClick={handleDetectModels}
-              className="px-3.5 py-2 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 disabled:opacity-60 text-zinc-900 dark:text-zinc-200 text-xs font-bold transition flex items-center gap-1.5"
-            >
-              <Icon name="refresh" className="w-3.5 h-3.5" />
-              <span>{isDetectingModels ? 'Loading Models...' : 'Detect Available Models'}</span>
-            </button>
+            )}
           </div>
 
-          {apiTestResult && (
-            <div
-              className={`rounded-2xl p-3.5 text-xs space-y-1 border ${
-                apiTestResult.ok
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-950 dark:text-emerald-100'
-                  : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-950 dark:text-rose-100'
-              }`}
-            >
-              <div className="flex items-center gap-1.5 font-extrabold">
-                <Icon
-                  name={apiTestResult.ok ? 'check' : 'alert'}
-                  className={`w-4 h-4 shrink-0 ${
-                    apiTestResult.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-                  }`}
-                />
-                <span>
-                  {apiTestResult.ok
-                    ? 'Connection OK'
-                    : `Failed${apiTestResult.status ? ` (HTTP ${apiTestResult.status})` : ''}${
-                        apiTestResult.model ? ` • ${apiTestResult.model}` : ''
-                      }`}
-                </span>
-              </div>
-              <p
-                className={
-                  apiTestResult.ok
-                    ? 'text-emerald-900 dark:text-emerald-200'
-                    : 'font-mono text-[11px] text-rose-800 dark:text-rose-300 break-words'
-                }
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1">
+              <label htmlFor="settings-api-key" className="sr-only">
+                {providerMeta.name} API Key
+              </label>
+              <input
+                id="settings-api-key"
+                type={showApiKey ? 'text' : 'password'}
+                value={apiKeyDraft}
+                onChange={(e) => setApiKeyDraft(e.target.value)}
+                placeholder={providerMeta.keyPlaceholder}
+                className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+              />
+              <button
+                type="button"
+                onClick={() => setShowApiKey(!showApiKey)}
+                aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
               >
-                {apiTestResult.message}
-              </p>
-              {apiTestResult.hint && (
-                <p className="text-rose-900/90 dark:text-rose-200/90 leading-relaxed">{apiTestResult.hint}</p>
-              )}
+                <Icon name={showApiKey ? 'eyeOff' : 'eye'} className="w-4 h-4" />
+              </button>
             </div>
-          )}
+            <button
+              type="button"
+              onClick={() => {
+                onSaveProviderKey(selectedProvider, apiKeyDraft.trim(), true);
+                setApiTestResult(null);
+              }}
+              className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition"
+            >
+              Save Key
+            </button>
+            {savedKeyForProvider && (
+              <button
+                type="button"
+                onClick={() => {
+                  setApiKeyDraft('');
+                  setDetectedByProvider((prev) => ({ ...prev, [selectedProvider]: [] }));
+                  setApiTestResult(null);
+                  onSaveProviderKey(selectedProvider, '', true);
+                }}
+                className="px-3 py-2.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 transition"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          {/* Model Selector & Diagnostics */}
+          <div className="pt-3 border-t border-stone-200/70 dark:border-zinc-700/70 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <label
+                  htmlFor="settings-model-select"
+                  className="block text-xs font-bold text-stone-700 dark:text-zinc-300"
+                >
+                  {providerMeta.shortName} Model
+                </label>
+                <p className="text-[11px] text-stone-600 dark:text-zinc-400">
+                  Default: <code>{providerMeta.defaultModel}</code>. Pick a model below or enter any custom ID.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsCustomModelMode(!isCustomModelMode);
+                  setCustomModelInput(activeModelForProvider);
+                }}
+                className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white underline"
+              >
+                {isCustomModelMode ? 'Use dropdown' : 'Enter custom model ID'}
+              </button>
+            </div>
+
+            {isCustomModelMode ? (
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="settings-model-select"
+                  type="text"
+                  value={customModelInput}
+                  onChange={(e) => setCustomModelInput(e.target.value)}
+                  placeholder={`e.g. ${providerMeta.defaultModel}`}
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cleaned = customModelInput.trim().replace(/^models\//, '');
+                    if (!cleaned) {
+                      showToast('Enter a valid model ID.', 'rose');
+                      return;
+                    }
+                    onUpdateProviderModel(selectedProvider, cleaned);
+                    setApiTestResult(null);
+                    setIsCustomModelMode(false);
+                    showToast(`${providerMeta.shortName} model set to ${cleaned}`, 'emerald');
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition"
+                >
+                  Use Model
+                </button>
+              </div>
+            ) : (
+              <select
+                id="settings-model-select"
+                value={activeModelForProvider}
+                onChange={(e) => {
+                  const nextModel = e.target.value;
+                  onUpdateProviderModel(selectedProvider, nextModel);
+                  setApiTestResult(null);
+                  showToast(`${providerMeta.shortName} model set to ${nextModel}`, 'emerald');
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+              >
+                {modelOptions.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={isTestingApi}
+                onClick={handleTestApiConnection}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold transition flex items-center gap-1.5"
+              >
+                <Icon name="sparkles" className="w-3.5 h-3.5" />
+                <span>{isTestingApi ? 'Testing...' : 'Test Connection'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isDetectingModels}
+                onClick={handleDetectModels}
+                className="px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-100 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 disabled:opacity-60 text-zinc-900 dark:text-zinc-200 text-xs font-bold transition flex items-center gap-1.5"
+              >
+                <Icon name="refresh" className="w-3.5 h-3.5" />
+                <span>{isDetectingModels ? 'Loading Models...' : 'Detect Available Models'}</span>
+              </button>
+            </div>
+
+            {apiTestResult && (
+              <div
+                className={`rounded-2xl p-3.5 text-xs space-y-1 border ${
+                  apiTestResult.ok
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-950 dark:text-emerald-100'
+                    : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-950 dark:text-rose-100'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 font-extrabold">
+                  <Icon
+                    name={apiTestResult.ok ? 'check' : 'alert'}
+                    className={`w-4 h-4 shrink-0 ${
+                      apiTestResult.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  />
+                  <span>
+                    {apiTestResult.ok
+                      ? 'Connection OK'
+                      : `Failed${apiTestResult.status ? ` (HTTP ${apiTestResult.status})` : ''}${
+                          apiTestResult.model ? ` • ${apiTestResult.model}` : ''
+                        }`}
+                  </span>
+                </div>
+                <p
+                  className={
+                    apiTestResult.ok
+                      ? 'text-emerald-900 dark:text-emerald-200'
+                      : 'font-mono text-[11px] text-rose-800 dark:text-rose-300 break-words'
+                  }
+                >
+                  {apiTestResult.message}
+                </p>
+                {apiTestResult.hint && (
+                  <p className="text-rose-900/90 dark:text-rose-200/90 leading-relaxed">{apiTestResult.hint}</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Auto-Failover Toggle */}
+        <div className="pt-1 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-bold text-stone-800 dark:text-zinc-200">
+              Auto-Failover (Backup Model &amp; Provider)
+            </div>
+            <p className="text-[11px] text-stone-600 dark:text-zinc-400">
+              If your primary model is unavailable or rate-limited, automatically try a backup model and any other saved
+              provider before using Offline Mode.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={state.settings.autoFailover !== false}
+            aria-label="Toggle automatic AI failover"
+            onClick={() => onUpdateSettings({ autoFailover: state.settings.autoFailover === false })}
+            className={`relative shrink-0 w-11 h-6 p-0.5 rounded-full transition ${
+              state.settings.autoFailover !== false
+                ? 'bg-emerald-600'
+                : 'bg-stone-300 dark:bg-zinc-700'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow transform transition ${
+                state.settings.autoFailover !== false ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
         </div>
       </div>
 

@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  DEFAULT_GEMINI_MODEL,
+  AI_PROVIDERS,
   DEFAULT_STATE,
   STORAGE_KEY
 } from './data/catalog.js';
 import {
-  buildRealityCheckPrompt,
-  callGeminiGenerateContent,
-  extractGeminiResponseText,
-  generateFallbackVerdict,
-  normalizeAiVerdict,
-  parseAiJsonResponse
-} from './api/gemini.js';
+  getConfiguredProviders,
+  getProviderModel,
+  migrateAppState,
+  resolvePrimaryProvider,
+  runProviderRealityCheck
+} from './api/aiClient.js';
+import { generateFallbackVerdict } from './api/fallback.js';
+import { buildRealityCheckMessages } from './api/prompt.js';
 import {
   computeHistoryInsights,
   getPendingRegretCheckIns,
@@ -32,11 +33,7 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        return {
-          ...DEFAULT_STATE,
-          ...parsed,
-          settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
-        };
+        return migrateAppState(parsed, DEFAULT_STATE);
       }
     } catch (err) {
       console.error('Failed to read localStorage:', err);
@@ -98,7 +95,11 @@ export default function App() {
   const verdictRef = useRef(null);
   const abortControllerRef = useRef(null);
 
-  const activeModel = (state.settings.model || DEFAULT_GEMINI_MODEL).trim();
+  const configuredProviders = useMemo(() => getConfiguredProviders(state.apiKeys), [state.apiKeys]);
+  const primaryProviderId = resolvePrimaryProvider(state.settings, state.apiKeys);
+  const hasAnyApiKey = configuredProviders.length > 0;
+  const activeProviderMeta = primaryProviderId ? AI_PROVIDERS[primaryProviderId] : null;
+  const activeModel = primaryProviderId ? getProviderModel(state.settings, primaryProviderId) : '';
   const hourlyWage = Math.max(1, parseFloat(state.settings.hourlyWage) || 20);
   const goalName = (state.settings.goalName || '').trim();
   const goalTarget = Math.max(0, parseFloat(state.settings.goalTarget) || 0);
@@ -201,7 +202,6 @@ export default function App() {
     setIsAnalyzing(true);
     setVerdict(null);
 
-    const activeKey = (state.apiKey || '').trim();
     const effectiveTone = state.settings.bluntness;
 
     const scrollToVerdict = () => {
@@ -235,10 +235,11 @@ export default function App() {
         monthlyBudget,
         thisMonthSpent: insightsForCheck.thisMonthSpent,
         skipStreak: insightsForCheck.skipStreak,
-        categoryRegrets: insightsForCheck.categoryRegrets
+        categoryRegrets: insightsForCheck.categoryRegrets,
+        categoryWorthIts: insightsForCheck.categoryWorthIts
       });
 
-    if (!activeKey) {
+    if (!hasAnyApiKey) {
       await new Promise((r) => setTimeout(r, 320));
       if (controller.signal.aborted) return;
       const fallback = buildLocalFallback();
@@ -248,7 +249,7 @@ export default function App() {
       return;
     }
 
-    const prompt = buildRealityCheckPrompt({
+    const promptMessages = buildRealityCheckMessages({
       snapshot,
       hourlyWage,
       bluntness: effectiveTone,
@@ -261,49 +262,84 @@ export default function App() {
     });
 
     try {
-      const { data, model: modelUsed } = await callGeminiGenerateContent({
-        apiKey: activeKey,
-        model: activeModel,
-        prompt,
-        temperature: 0.8,
-        expectJson: true,
-        signal: controller.signal,
-        timeoutMs: 25000
+      const result = await runProviderRealityCheck({
+        apiKeys: state.apiKeys,
+        settings: state.settings,
+        promptMessages,
+        snapshot,
+        inventory: state.inventory,
+        signal: controller.signal
       });
 
-      const rawText = extractGeminiResponseText(data);
-      const parsed = parseAiJsonResponse(rawText);
-      const normalized = normalizeAiVerdict(parsed, snapshot, state.inventory);
+      if (result.ok) {
+        setVerdict({
+          ...result.verdict,
+          isOfflineFallback: false,
+          providerUsed: result.providerUsed,
+          modelUsed: result.modelUsed,
+          failedOverFrom: result.failedOverFrom,
+          toneUsed: effectiveTone,
+          snapshot
+        });
+        if (result.failedOverFrom) {
+          const usedMeta = AI_PROVIDERS[result.providerUsed];
+          showToast(
+            `Primary model unavailable — auto-switched to ${usedMeta?.shortName || result.providerUsed} (${result.modelUsed}).`,
+            'dark'
+          );
+        }
+        scrollToVerdict();
+        return;
+      }
 
+      const err = result.error || new Error('All configured AI providers failed.');
+      console.error('AI request failed, falling back to local engine:', err, result.attempts);
+      const fallback = buildLocalFallback();
+      const failedProviderId = err.provider || primaryProviderId;
+      const failedProviderName = AI_PROVIDERS[failedProviderId]?.name || 'AI Provider';
+      const extraAttemptsNote =
+        result.attempts && result.attempts.length > 1
+          ? ` Tried ${result.attempts.length} model/provider attempt${result.attempts.length === 1 ? '' : 's'} before falling back.`
+          : '';
       setVerdict({
-        ...normalized,
-        isOfflineFallback: false,
-        modelUsed,
+        ...fallback,
+        snapshot,
         toneUsed: effectiveTone,
-        snapshot
+        apiError: {
+          provider: failedProviderId,
+          providerName: failedProviderName,
+          status: err.status || null,
+          apiStatus: err.apiStatus || '',
+          model: err.model || activeModel,
+          message: err.message || 'Unknown error',
+          hint: `${err.hint || 'Open Settings and click "Test Connection" to inspect the API response.'}${extraAttemptsNote}`
+        }
       });
+      const statusLabel = err.status ? `HTTP ${err.status}` : 'Error';
+      showToast(`${failedProviderName} failed (${statusLabel}) — used Smart Offline Mode.`, 'rose');
       scrollToVerdict();
     } catch (err) {
-      if (err.name === 'AbortError') {
+      if (err?.name === 'AbortError') {
         showToast('Reality check cancelled.', 'dark');
         return;
       }
-      console.error('AI request failed, falling back to local engine:', err);
+      console.error('Unexpected AI error, falling back to local engine:', err);
       const fallback = buildLocalFallback();
       setVerdict({
         ...fallback,
         snapshot,
         toneUsed: effectiveTone,
         apiError: {
-          status: err.status || null,
-          apiStatus: err.apiStatus || '',
-          model: err.model || activeModel,
-          message: err.message || 'Unknown error',
-          hint: err.hint || 'Open Settings and click "Test Connection" to inspect the API response.'
+          provider: primaryProviderId,
+          providerName: activeProviderMeta?.name || 'AI Provider',
+          status: err?.status || null,
+          apiStatus: err?.apiStatus || '',
+          model: err?.model || activeModel,
+          message: err?.message || 'Unknown error',
+          hint: err?.hint || 'Open Settings and click "Test Connection" to inspect the API response.'
         }
       });
-      const statusLabel = err.status ? `HTTP ${err.status}` : 'Error';
-      showToast(`Gemini API failed (${statusLabel}) — used Smart Offline Mode.`, 'rose');
+      showToast('AI check failed — used Smart Offline Mode.', 'rose');
       scrollToVerdict();
     } finally {
       if (abortControllerRef.current === controller) abortControllerRef.current = null;
@@ -547,20 +583,72 @@ export default function App() {
     setState((prev) => ({
       ...DEFAULT_STATE,
       apiKey: prev.apiKey,
+      apiKeys: prev.apiKeys,
       settings: {
         ...DEFAULT_STATE.settings,
         theme: prev.settings.theme,
-        model: prev.settings.model
+        aiProvider: prev.settings.aiProvider,
+        model: prev.settings.model,
+        models: prev.settings.models,
+        autoFailover: prev.settings.autoFailover
       }
     }));
     setVerdict(null);
-    showToast('All items, timers, and stats cleared (API key kept).', 'dark');
+    showToast('All items, timers, and stats cleared (API keys kept).', 'dark');
   };
 
   const updateSettings = (patch) => {
     setState((prev) => ({
       ...prev,
       settings: { ...prev.settings, ...patch }
+    }));
+  };
+
+  const saveProviderApiKey = (providerId, rawKey, notify = true) => {
+    const cleaned = (rawKey || '').trim();
+    setState((prev) => {
+      const nextApiKeys = { ...prev.apiKeys, [providerId]: cleaned };
+      const currentPrimaryHasKey = Boolean((prev.apiKeys?.[prev.settings.aiProvider] || '').trim());
+      let nextProvider = prev.settings.aiProvider;
+      // Default to whichever provider key the user saves first; if clearing primary, shift to remaining configured key
+      if (cleaned && !currentPrimaryHasKey) {
+        nextProvider = providerId;
+      } else if (!cleaned && prev.settings.aiProvider === providerId) {
+        const remaining = getConfiguredProviders(nextApiKeys);
+        if (remaining.length > 0) nextProvider = remaining[0];
+      }
+      return {
+        ...prev,
+        apiKey: nextApiKeys.gemini || '',
+        apiKeys: nextApiKeys,
+        settings: {
+          ...prev.settings,
+          aiProvider: nextProvider
+        }
+      };
+    });
+    if (notify) {
+      const label = AI_PROVIDERS[providerId]?.name || providerId;
+      showToast(
+        cleaned ? `${label} key saved locally in browser!` : `${label} key cleared.`,
+        cleaned ? 'emerald' : 'dark'
+      );
+    }
+  };
+
+  const updateProviderModel = (providerId, modelId) => {
+    const cleaned = (modelId || '').trim().replace(/^models\//, '');
+    if (!cleaned) return;
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        model: providerId === 'gemini' ? cleaned : prev.settings.model,
+        models: {
+          ...prev.settings.models,
+          [providerId]: cleaned
+        }
+      }
     }));
   };
 
@@ -623,17 +711,31 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveTab('settings')}
-              title={state.apiKey ? `Gemini Live (${activeModel})` : 'Add Gemini API Key'}
-              aria-label={state.apiKey ? 'Gemini AI Live — open Settings' : 'Add Gemini API Key in Settings'}
+              title={
+                hasAnyApiKey
+                  ? `${activeProviderMeta?.name || 'AI'} Live (${activeModel})${
+                      configuredProviders.length > 1 && state.settings.autoFailover
+                        ? ' • Auto-failover ready'
+                        : ''
+                    }`
+                  : 'Add Claude or Gemini API Key'
+              }
+              aria-label={
+                hasAnyApiKey
+                  ? `${activeProviderMeta?.name || 'AI'} Live — open Settings`
+                  : 'Add AI API Key in Settings'
+              }
               className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
-                state.apiKey
+                hasAnyApiKey
                   ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
                   : 'bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60'
               }`}
             >
               <Icon name="sparkles" className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{state.apiKey ? 'AI Live' : 'Add AI Key'}</span>
-              <span className="sm:hidden">{state.apiKey ? 'AI' : 'Key'}</span>
+              <span className="hidden sm:inline">
+                {hasAnyApiKey ? `${activeProviderMeta?.shortName || 'AI'} Live` : 'Add AI Key'}
+              </span>
+              <span className="sm:hidden">{hasAnyApiKey ? activeProviderMeta?.shortName || 'AI' : 'Key'}</span>
             </button>
 
             <button
@@ -714,8 +816,10 @@ export default function App() {
         {activeTab === 'check' && (
           <RealityCheckTab
             state={state}
+            hasAnyApiKey={hasAnyApiKey}
             hourlyWage={hourlyWage}
             activeModel={activeModel}
+            activeProviderName={activeProviderMeta?.shortName || 'AI'}
             goalName={goalName}
             goalTarget={goalTarget}
             monthlyBudget={monthlyBudget}
@@ -805,15 +909,10 @@ export default function App() {
         {activeTab === 'settings' && (
           <SettingsTab
             state={state}
-            activeModel={activeModel}
-            onSaveApiKey={(key, notify) => {
-              setState((prev) => ({ ...prev, apiKey: key }));
-              if (notify) showToast('API key saved locally in browser!', 'emerald');
-            }}
-            onClearApiKey={() => {
-              setState((prev) => ({ ...prev, apiKey: '' }));
-              showToast('API key cleared.', 'dark');
-            }}
+            primaryProviderId={primaryProviderId}
+            configuredProviders={configuredProviders}
+            onSaveProviderKey={saveProviderApiKey}
+            onUpdateProviderModel={updateProviderModel}
             onUpdateSettings={updateSettings}
             onExportBackup={handleExportBackup}
             onApplyImport={handleApplyImport}

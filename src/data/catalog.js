@@ -1,7 +1,8 @@
 export const STORAGE_KEY = 'holdon_v1_state';
 
-// Default Gemini model used for new sessions (change this string to update the app-wide default)
+// Default models per provider (change these strings to update app-wide defaults)
 export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_ANTHROPIC_MODEL = 'claude-haiku-5-5';
 
 export const PRESET_GEMINI_MODELS = [
   { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Default • Fast & Efficient)' },
@@ -11,6 +12,42 @@ export const PRESET_GEMINI_MODELS = [
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Ultra-Fast)' },
   { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (Legacy)' }
 ];
+
+export const PRESET_ANTHROPIC_MODELS = [
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (Default • Fast & Low-Cost)' },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (Balanced Speed & Depth)' },
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (Flagship Reasoning)' },
+  { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5 (Previous Gen Fast)' }
+];
+
+export const AI_PROVIDER_IDS = ['anthropic', 'gemini'];
+
+export const AI_PROVIDERS = {
+  anthropic: {
+    id: 'anthropic',
+    name: 'Anthropic Claude',
+    shortName: 'Claude',
+    keyPlaceholder: 'sk-ant-...',
+    keyUrl: 'https://console.anthropic.com/settings/keys',
+    keyUrlLabel: 'console.anthropic.com/settings/keys',
+    defaultModel: DEFAULT_ANTHROPIC_MODEL,
+    presetModels: PRESET_ANTHROPIC_MODELS,
+    fallbackModels: ['claude-haiku-4-5', 'claude-sonnet-5-5'],
+    browserNote: 'Sent directly from your browser to Anthropic via CORS (stored only in localStorage).'
+  },
+  gemini: {
+    id: 'gemini',
+    name: 'Google Gemini',
+    shortName: 'Gemini',
+    keyPlaceholder: 'AIzaSy...',
+    keyUrl: 'https://aistudio.google.com/apikey',
+    keyUrlLabel: 'aistudio.google.com/apikey',
+    defaultModel: DEFAULT_GEMINI_MODEL,
+    presetModels: PRESET_GEMINI_MODELS,
+    fallbackModels: ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'],
+    browserNote: 'Sent directly from your browser to Google Gemini (stored only in localStorage).'
+  }
+};
 
 export const CATEGORIES = [
   'Kitchen & Home',
@@ -165,6 +202,10 @@ export const SMART_ASSOCIATIONS = [
 
 export const DEFAULT_STATE = {
   apiKey: '',
+  apiKeys: {
+    anthropic: '',
+    gemini: ''
+  },
   onboardingDismissed: false,
   inventory: [
     { id: 'seed-1', name: 'Reusable water bottle', category: 'Everyday Carry', addedAt: Date.now() },
@@ -176,7 +217,13 @@ export const DEFAULT_STATE = {
     currency: '£',
     hourlyWage: 20,
     bluntness: 'playful',
+    aiProvider: 'anthropic',
     model: DEFAULT_GEMINI_MODEL,
+    models: {
+      anthropic: DEFAULT_ANTHROPIC_MODEL,
+      gemini: DEFAULT_GEMINI_MODEL
+    },
+    autoFailover: true,
     theme: 'light',
     goalName: '',
     goalTarget: 0,
