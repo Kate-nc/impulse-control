@@ -209,8 +209,18 @@ const FUNCTIONAL_CLUSTERS = [
   },
   {
     id: 'phone_case',
-    terms: ['phone case', 'screen protector', 'magsafe wallet'],
+    terms: ['phone case'],
     hint: 'Already protects your phone unless the current one is actually broken.'
+  },
+  {
+    id: 'screen_protector',
+    terms: ['screen protector'],
+    hint: 'Already protects your screen unless the current one is actually broken.'
+  },
+  {
+    id: 'magsafe_wallet',
+    terms: ['magsafe wallet'],
+    hint: 'Already carries your cards on your phone.'
   }
 ];
 
