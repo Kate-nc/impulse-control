@@ -2,14 +2,38 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FAF8F5" />
   <title>Hold On. — Anti-Impulse & De-Influencing App</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2318181B'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='Inter,system-ui,sans-serif' font-weight='800' font-size='32'%3EH.%3C/text%3E%3C/svg%3E"
+  />
+  <!-- Prevent theme flash before React mounts -->
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('holdon_v1_state');
+        var theme = raw ? (JSON.parse(raw).settings || {}).theme : 'light';
+        var useDark =
+          theme === 'dark' ||
+          (theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (useDark) document.documentElement.classList.add('dark');
+      } catch (e) {}
+    })();
+  </script>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class'
+    };
+  </script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <!-- React 18 & ReactDOM 18 UMD -->
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
@@ -22,6 +46,10 @@
       color: #18181B;
       -webkit-tap-highlight-color: transparent;
     }
+    html.dark body {
+      background-color: #0F1115;
+      color: #F4F4F5;
+    }
     /* Custom subtle scrollbar */
     ::-webkit-scrollbar {
       width: 6px;
@@ -30,13 +58,35 @@
     ::-webkit-scrollbar-track {
       background: #FAF8F5;
     }
+    html.dark ::-webkit-scrollbar-track {
+      background: #0F1115;
+    }
     ::-webkit-scrollbar-thumb {
       background: #D6D3D1;
       border-radius: 9999px;
     }
+    html.dark ::-webkit-scrollbar-thumb {
+      background: #3F3F46;
+    }
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-fadeIn {
+      animation: fadeInUp 0.25s ease-out both;
+    }
+    .safe-bottom-nav {
+      padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+    }
   </style>
 </head>
-<body class="min-h-screen antialiased selection:bg-rose-200 selection:text-rose-950">
+<body class="min-h-screen antialiased selection:bg-rose-200 selection:text-rose-950 dark:selection:bg-rose-900 dark:selection:text-rose-100">
   <div id="root"></div>
 
   <script type="text/babel">
@@ -45,12 +95,10 @@
     // ==========================================
     // 1. INLINE SVG ICON SYSTEM (Zero CDN Race)
     // ==========================================
-    const Icon = ({ name, className = "w-5 h-5" }) => {
+    const Icon = ({ name, className = 'w-5 h-5' }) => {
       const paths = {
         flame: (
-          <>
-            <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
-          </>
+          <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
         ),
         clock: (
           <>
@@ -87,11 +135,7 @@
             <path d="M17 19h4" />
           </>
         ),
-        check: (
-          <>
-            <polyline points="20 6 9 17 4 12" />
-          </>
-        ),
+        check: <polyline points="20 6 9 17 4 12" />,
         plus: (
           <>
             <line x1="12" y1="5" x2="12" y2="19" />
@@ -111,9 +155,7 @@
           </>
         ),
         key: (
-          <>
-            <path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" />
-          </>
+          <path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" />
         ),
         download: (
           <>
@@ -149,9 +191,7 @@
           </>
         ),
         wrench: (
-          <>
-            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
-          </>
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
         ),
         lightbulb: (
           <>
@@ -166,6 +206,49 @@
             <polyline points="1 20 1 14 7 14" />
             <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
           </>
+        ),
+        sun: (
+          <>
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2" />
+            <path d="M12 20v2" />
+            <path d="m4.93 4.93 1.41 1.41" />
+            <path d="m17.66 17.66 1.41 1.41" />
+            <path d="M2 12h2" />
+            <path d="M20 12h2" />
+            <path d="m6.34 17.66-1.41 1.41" />
+            <path d="m19.07 4.93-1.41 1.41" />
+          </>
+        ),
+        moon: <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />,
+        calendar: (
+          <>
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+            <line x1="16" y1="2" x2="16" y2="6" />
+            <line x1="8" y1="2" x2="8" y2="6" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </>
+        ),
+        externalLink: (
+          <>
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            <polyline points="15 3 21 3 21 9" />
+            <line x1="10" y1="14" x2="21" y2="3" />
+          </>
+        ),
+        target: (
+          <>
+            <circle cx="12" cy="12" r="10" />
+            <circle cx="12" cy="12" r="6" />
+            <circle cx="12" cy="12" r="2" />
+          </>
+        ),
+        chevronDown: <polyline points="6 9 12 15 18 9" />,
+        x: (
+          <>
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </>
         )
       };
 
@@ -178,6 +261,7 @@
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
+          aria-hidden="true"
           className={className}
         >
           {paths[name] || null}
@@ -205,8 +289,11 @@
     const CATEGORIES = [
       'Kitchen & Home',
       'Wardrobe & Shoes',
+      'Beauty & Skincare',
       'Tech & Desk',
+      'Books & Media',
       'Hobbies & Fitness',
+      'Home Decor',
       'Everyday Carry',
       'Other'
     ];
@@ -218,6 +305,8 @@
       { id: 'aesthetic', label: 'Aesthetic envy', emoji: '✨' },
       { id: 'problem', label: 'Solving a real problem', emoji: '🔧' }
     ];
+
+    const TONE_ORDER = ['gentle', 'playful', 'savage'];
 
     const QUICK_ADD_PACKS = {
       'Kitchen & Home': [
@@ -239,6 +328,14 @@
         'Canvas tote',
         'Everyday hoodie'
       ],
+      'Beauty & Skincare': [
+        'Daily cleanser',
+        'Moisturizer',
+        'SPF sunscreen',
+        'Lip balm',
+        'Hair dryer',
+        'Everyday perfume'
+      ],
       'Tech & Desk': [
         'Laptop',
         'Noise-cancelling headphones',
@@ -248,6 +345,12 @@
         'Portable power bank',
         'Desk lamp'
       ],
+      'Books & Media': [
+        'Unread books stack',
+        'E-reader / Kindle',
+        'Streaming subscriptions',
+        'Library card'
+      ],
       'Hobbies & Fitness': [
         'Yoga mat',
         'Resistance bands',
@@ -256,6 +359,13 @@
         'Sketchbook & markers',
         'Jump rope',
         'Foam roller'
+      ],
+      'Home Decor': [
+        'Scented candles',
+        'Throw blanket',
+        'Ceramic vases',
+        'Framed wall art',
+        'Houseplants'
       ],
       'Everyday Carry': [
         'Reusable water bottle',
@@ -268,10 +378,10 @@
       ]
     };
 
-    // Smart association rules: suggests related items based on what is already owned
+    // Keyword-based association rules: matches shorter root words for natural user input
     const SMART_ASSOCIATIONS = [
       {
-        triggers: ['cast iron skillet', "chef's knife", 'air fryer', 'blender'],
+        triggers: ['skillet', 'pan', 'knife', 'air fryer', 'blender', 'pot'],
         suggestions: [
           { name: 'Wooden cutting board', category: 'Kitchen & Home', reason: 'Often owned alongside cookware' },
           { name: 'Mixing bowls', category: 'Kitchen & Home', reason: 'Pairs with kitchen prep gear' },
@@ -279,21 +389,21 @@
         ]
       },
       {
-        triggers: ['french press', 'electric kettle', 'travel coffee mug'],
+        triggers: ['french press', 'kettle', 'coffee', 'espresso', 'moka', 'mug'],
         suggestions: [
           { name: 'Ceramic mugs', category: 'Kitchen & Home', reason: 'Matches your coffee/tea setup' },
           { name: 'Milk frother', category: 'Kitchen & Home', reason: 'Common home barista item' }
         ]
       },
       {
-        triggers: ['running shoes', 'yoga mat', 'resistance bands', 'dumbbells'],
+        triggers: ['running', 'yoga', 'resistance', 'dumbbell', 'weights', 'gym'],
         suggestions: [
           { name: 'Gym duffel bag', category: 'Hobbies & Fitness', reason: 'Goes with workout gear' },
           { name: 'Microfiber gym towel', category: 'Hobbies & Fitness', reason: 'Matches your fitness items' }
         ]
       },
       {
-        triggers: ['laptop', 'mechanical keyboard', 'laptop stand'],
+        triggers: ['laptop', 'keyboard', 'monitor', 'desk', 'macbook'],
         suggestions: [
           { name: 'Wireless mouse', category: 'Tech & Desk', reason: 'Pairs with your laptop/desk setup' },
           { name: 'External hard drive', category: 'Tech & Desk', reason: 'Common tech companion' },
@@ -301,14 +411,28 @@
         ]
       },
       {
-        triggers: ['white sneakers', 'black boots', 'denim jacket'],
+        triggers: ['sneaker', 'trainer', 'boot', 'loafer', 'jacket', 'coat'],
         suggestions: [
           { name: 'Shoe cleaning kit', category: 'Wardrobe & Shoes', reason: 'Protects existing footwear' },
           { name: 'Lint roller', category: 'Wardrobe & Shoes', reason: 'Wardrobe care staple' }
         ]
       },
       {
-        triggers: ['reusable water bottle', 'backpack', 'tote bag'],
+        triggers: ['cleanser', 'moisturizer', 'serum', 'sunscreen', 'spf', 'lip'],
+        suggestions: [
+          { name: 'Reusable cotton pads', category: 'Beauty & Skincare', reason: 'Pairs with daily skincare' },
+          { name: 'Travel toiletry bag', category: 'Beauty & Skincare', reason: 'Keeps products organized' }
+        ]
+      },
+      {
+        triggers: ['candle', 'blanket', 'vase', 'plant', 'lamp'],
+        suggestions: [
+          { name: 'Cushion covers', category: 'Home Decor', reason: 'Easy room refresh without buying new decor' },
+          { name: 'Coasters', category: 'Home Decor', reason: 'Common living-room staple' }
+        ]
+      },
+      {
+        triggers: ['water bottle', 'backpack', 'tote', 'notebook', 'umbrella'],
         suggestions: [
           { name: 'Zippered tech/toiletry pouch', category: 'Everyday Carry', reason: 'Fits your daily bag setup' },
           { name: 'Portable hand sanitizer', category: 'Everyday Carry', reason: 'Everyday carry essential' }
@@ -318,6 +442,7 @@
 
     const DEFAULT_STATE = {
       apiKey: '',
+      onboardingDismissed: false,
       inventory: [
         { id: 'seed-1', name: 'Reusable water bottle', category: 'Everyday Carry', addedAt: Date.now() },
         { id: 'seed-2', name: 'Notebook & pens', category: 'Everyday Carry', addedAt: Date.now() }
@@ -328,13 +453,22 @@
         currency: '£',
         hourlyWage: 20,
         bluntness: 'playful', // 'gentle' | 'playful' | 'savage'
-        model: DEFAULT_GEMINI_MODEL
+        model: DEFAULT_GEMINI_MODEL,
+        theme: 'light', // 'light' | 'dark' | 'system'
+        goalName: '',
+        goalTarget: 0
       }
     };
 
     // ==========================================
-    // 3. HELPER FUNCTIONS (AI & OFFLINE FALLBACK)
+    // 3. HELPER FUNCTIONS (FORMATTING, ICS, AI)
     // ==========================================
+    function formatMoney(amount, currency = '£') {
+      const n = Number(amount) || 0;
+      const isWhole = Math.abs(n - Math.round(n)) < 0.005;
+      return `${currency}${isWhole ? Math.round(n).toLocaleString() : n.toFixed(2)}`;
+    }
+
     function formatHours(hoursFloat) {
       if (!hoursFloat || hoursFloat <= 0) return '0 mins';
       const totalMins = Math.round(hoursFloat * 60);
@@ -354,6 +488,72 @@
       const seconds = totalSeconds % 60;
       if (days > 0) return `${days}d ${hours}h ${minutes}m`;
       return `${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`;
+    }
+
+    function normalizeSafeUrl(raw) {
+      const trimmed = (raw || '').trim();
+      if (!trimmed) return '';
+      if (/^https?:\/\//i.test(trimmed)) return trimmed;
+      if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(trimmed)) return `https://${trimmed}`;
+      return '';
+    }
+
+    function escapeIcsText(str) {
+      return String(str || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/\n/g, '\\n')
+        .replace(/,/g, '\\,')
+        .replace(/;/g, '\\;');
+    }
+
+    function toIcsUtcTimestamp(ms) {
+      const d = new Date(ms);
+      const pad = (n) => String(n).padStart(2, '0');
+      return (
+        d.getUTCFullYear() +
+        pad(d.getUTCMonth() + 1) +
+        pad(d.getUTCDate()) +
+        'T' +
+        pad(d.getUTCHours()) +
+        pad(d.getUTCMinutes()) +
+        pad(d.getUTCSeconds()) +
+        'Z'
+      );
+    }
+
+    function downloadCoolingReminderIcs(item, currency) {
+      const startMs = Math.max(Date.now() + 60 * 1000, item.endsAt);
+      const endMs = startMs + 15 * 60 * 1000;
+      const lines = [
+        `Item: ${item.name} (${formatMoney(item.price, currency)} / ${formatHours(item.hoursWorked)} of work)`,
+        item.note ? `Your original excuse: ${item.note}` : '',
+        item.verdictSummary?.headline ? `Hold On. verdict: ${item.verdictSummary.headline}` : '',
+        item.url ? `Link: ${item.url}` : '',
+        'Ask yourself: do you still genuinely want this, or has the urge faded?'
+      ].filter(Boolean);
+
+      const ics = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Hold On.//Impulse Control//EN',
+        'BEGIN:VEVENT',
+        `UID:${item.id}@holdon.local`,
+        `DTSTAMP:${toIcsUtcTimestamp(Date.now())}`,
+        `DTSTART:${toIcsUtcTimestamp(startMs)}`,
+        `DTEND:${toIcsUtcTimestamp(endMs)}`,
+        `SUMMARY:${escapeIcsText(`Hold On. Check-In: ${item.name} (${formatMoney(item.price, currency)})`)}`,
+        `DESCRIPTION:${escapeIcsText(lines.join('\n'))}`,
+        'END:VEVENT',
+        'END:VCALENDAR'
+      ].join('\r\n');
+
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hold-on-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32) || 'reminder'}.ics`;
+      a.click();
+      URL.revokeObjectURL(url);
     }
 
     function parseAiJsonResponse(rawText) {
@@ -421,7 +621,15 @@
       return text;
     }
 
-    async function callGeminiGenerateContent({ apiKey, model, prompt, temperature = 0.85, expectJson = true }) {
+    async function callGeminiGenerateContent({
+      apiKey,
+      model,
+      prompt,
+      temperature = 0.85,
+      expectJson = true,
+      signal,
+      timeoutMs = 25000
+    }) {
       const cleanModel = (model || DEFAULT_GEMINI_MODEL).trim().replace(/^models\//, '');
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
       const generationConfig = { temperature };
@@ -432,83 +640,142 @@
         generationConfig.thinkingConfig = { thinkingLevel: 'low' };
       }
 
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig
-        })
-      });
+      const timeoutController = new AbortController();
+      let timedOut = false;
+      const timerId = setTimeout(() => {
+        timedOut = true;
+        timeoutController.abort();
+      }, timeoutMs);
 
-      if (!res.ok) {
-        const errText = await res.text();
-        console.error('Gemini HTTP error:', res.status, errText);
-        const info = extractGeminiErrorInfo(res.status, errText, cleanModel);
-        const err = new Error(info.message);
-        err.status = info.status;
-        err.apiStatus = info.apiStatus;
-        err.hint = info.hint;
-        err.model = cleanModel;
-        throw err;
+      const onExternalAbort = () => timeoutController.abort();
+      if (signal) {
+        if (signal.aborted) {
+          clearTimeout(timerId);
+          const abortErr = new Error('Request cancelled.');
+          abortErr.name = 'AbortError';
+          throw abortErr;
+        }
+        signal.addEventListener('abort', onExternalAbort, { once: true });
       }
 
-      const data = await res.json();
-      return { data, model: cleanModel };
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig
+          }),
+          signal: timeoutController.signal
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          console.error('Gemini HTTP error:', res.status, errText);
+          const info = extractGeminiErrorInfo(res.status, errText, cleanModel);
+          const err = new Error(info.message);
+          err.status = info.status;
+          err.apiStatus = info.apiStatus;
+          err.hint = info.hint;
+          err.model = cleanModel;
+          throw err;
+        }
+
+        const data = await res.json();
+        return { data, model: cleanModel };
+      } catch (err) {
+        if (timedOut) {
+          const timeoutErr = new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s.`);
+          timeoutErr.status = 'TIMEOUT';
+          timeoutErr.model = cleanModel;
+          timeoutErr.hint = 'Check your internet connection or try a faster model like gemini-3.5-flash-lite.';
+          throw timeoutErr;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timerId);
+        if (signal) signal.removeEventListener('abort', onExternalAbort);
+      }
     }
 
     async function fetchAvailableGeminiModels(apiKey) {
-      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
-        method: 'GET',
-        headers: {
-          'x-goog-api-key': apiKey
-        }
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        console.error('Gemini ListModels HTTP error:', res.status, errText);
-        const info = extractGeminiErrorInfo(res.status, errText, 'models.list');
-        const err = new Error(info.message);
-        err.status = info.status;
-        err.apiStatus = info.apiStatus;
-        err.hint = info.hint;
-        throw err;
-      }
-
-      const data = await res.json();
-      const models = Array.isArray(data?.models) ? data.models : [];
-      return models
-        .filter(
-          (m) =>
-            typeof m.name === 'string' &&
-            m.name.startsWith('models/gemini-') &&
-            Array.isArray(m.supportedGenerationMethods) &&
-            m.supportedGenerationMethods.includes('generateContent')
-        )
-        .map((m) => {
-          const id = m.name.replace(/^models\//, '');
-          return {
-            id,
-            label: m.displayName ? `${m.displayName} (${id})` : id
-          };
+      const controller = new AbortController();
+      const timerId = setTimeout(() => controller.abort(), 15000);
+      try {
+        const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+          method: 'GET',
+          headers: {
+            'x-goog-api-key': apiKey
+          },
+          signal: controller.signal
         });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          console.error('Gemini ListModels HTTP error:', res.status, errText);
+          const info = extractGeminiErrorInfo(res.status, errText, 'models.list');
+          const err = new Error(info.message);
+          err.status = info.status;
+          err.apiStatus = info.apiStatus;
+          err.hint = info.hint;
+          throw err;
+        }
+
+        const data = await res.json();
+        const models = Array.isArray(data?.models) ? data.models : [];
+        return models
+          .filter(
+            (m) =>
+              typeof m.name === 'string' &&
+              m.name.startsWith('models/gemini-') &&
+              Array.isArray(m.supportedGenerationMethods) &&
+              m.supportedGenerationMethods.includes('generateContent')
+          )
+          .map((m) => {
+            const id = m.name.replace(/^models\//, '');
+            return {
+              id,
+              label: m.displayName ? `${m.displayName} (${id})` : id
+            };
+          });
+      } finally {
+        clearTimeout(timerId);
+      }
     }
 
-    function generateFallbackVerdict({ item, price, category, trigger, hoursWorked, currency, bluntness, inventory }) {
+    function generateFallbackVerdict({
+      item,
+      price,
+      category,
+      trigger,
+      hoursWorked,
+      currency,
+      bluntness,
+      inventory,
+      goalName,
+      goalTarget,
+      estimatedUses
+    }) {
       const sameCategoryOwned = inventory
         .filter((i) => i.category === category)
         .map((i) => i.name);
 
+      const goalLine =
+        goalName && goalTarget > 0
+          ? ` That's ${((price / goalTarget) * 100).toFixed(1)}% of your "${goalName}" goal.`
+          : '';
+      const costPerUseLine =
+        estimatedUses > 0 ? ` At ${estimatedUses} uses/year, you're paying ${formatMoney(price / estimatedUses, currency)} per use.` : '';
+
       const triggerRoasts = {
-        boredom: `You're not shopping because you need "${item}"—you're just bored and letting an algorithm pick your pockets for ${currency}${price.toFixed(2)}.`,
-        stress: `A rough day makes ${currency}${price.toFixed(2)} feel like therapy, but "${item}" won't fix what stressed you out—it'll just leave you ${formatHours(hoursWorked)} of work poorer.`,
-        fomo: `A "sale" on "${item}" isn't saving money when you weren't planning to buy it yesterday. Spending ${currency}${price.toFixed(2)} is still spending ${currency}${price.toFixed(2)}.`,
-        aesthetic: `You're buying "${item}" for a fantasy version of your life that has infinite shelf space and zero clutter.`,
-        problem: `Even if "${item}" solves a real annoyance, it costs ${formatHours(hoursWorked)} of your life. Prove you can't solve it with what you already own first.`
+        boredom: `You're not shopping because you need "${item}"—you're just bored and letting an algorithm pick your pockets for ${formatMoney(price, currency)}.${goalLine}${costPerUseLine}`,
+        stress: `A rough day makes ${formatMoney(price, currency)} feel like therapy, but "${item}" won't fix what stressed you out—it'll just leave you ${formatHours(hoursWorked)} of work poorer.${goalLine}${costPerUseLine}`,
+        fomo: `A "sale" on "${item}" isn't saving money when you weren't planning to buy it yesterday. Spending ${formatMoney(price, currency)} is still spending ${formatMoney(price, currency)}.${goalLine}${costPerUseLine}`,
+        aesthetic: `You're buying "${item}" for a fantasy version of your life that has infinite shelf space and zero clutter.${goalLine}${costPerUseLine}`,
+        problem: `Even if "${item}" solves a real annoyance, it costs ${formatHours(hoursWorked)} of your life. Prove you can't solve it with what you already own first.${goalLine}${costPerUseLine}`
       };
 
       const headlines = {
@@ -520,24 +787,31 @@
       const defaultSubstitutes = {
         'Kitchen & Home': ['A standard pot, pan, or jar already in your cupboard', 'Borrowing from a neighbor or family member for a week'],
         'Wardrobe & Shoes': ['Restyling two pieces already hanging in your closet', 'Giving your current go-to pair a proper clean/refresh'],
+        'Beauty & Skincare': ['Finishing the half-used bottles already on your shelf first', 'Sticking to your core cleanser + moisturizer + SPF routine for 14 days'],
         'Tech & Desk': ['Free built-in software or a browser extension', 'A stack of books or cable ties already in your drawer'],
+        'Books & Media': ['Checking your local library or Libby app for free', 'Finishing one book or series already in your backlog first'],
         'Hobbies & Fitness': ['Bodyweight routines or free YouTube tutorials', 'Testing the habit for 14 days using basic household gear'],
+        'Home Decor': ['Rearranging what is already on your shelves for a free refresh', 'Swapping art or plants between rooms before buying anything new'],
         'Everyday Carry': ['Reorganizing the bag or pouch you already carry daily', 'Using a spare notebook or container from around the house'],
         Other: ['Checking your drawers and cupboards for an item that already does 80% of this job', 'Borrowing one before committing to owning it forever']
       };
 
-      const substitutes = sameCategoryOwned.length > 0
-        ? [
-            `From your "What I Own" list: ${sameCategoryOwned.slice(0, 3).join(', ')} — can one of these already cover this job?`,
-            ...(defaultSubstitutes[category] || defaultSubstitutes.Other).slice(0, 1)
-          ]
-        : (defaultSubstitutes[category] || defaultSubstitutes.Other);
+      const substitutes =
+        sameCategoryOwned.length > 0
+          ? [
+              `From your "What I Own" list: ${sameCategoryOwned.slice(0, 3).join(', ')} — can one of these already cover this job?`,
+              ...(defaultSubstitutes[category] || defaultSubstitutes.Other).slice(0, 1)
+            ]
+          : defaultSubstitutes[category] || defaultSubstitutes.Other;
 
       const diyTips = {
         'Kitchen & Home': 'Use a basic bowl, knife, or stovetop method you already have for the next 7 days. If it genuinely slows you down every single day, revisit it later.',
-        'Wardrobe & Shoes': 'Shop your own wardrobe tonight: lay out 3 outfits using what you already own to scratch the "something new" itch for £0.',
+        'Wardrobe & Shoes': `Shop your own wardrobe tonight: lay out 3 outfits using what you already own to scratch the "something new" itch for ${currency}0.`,
+        'Beauty & Skincare': 'Do a 5-minute bathroom shelf audit and put your oldest open product front and center until you finish it.',
         'Tech & Desk': 'Spend 10 minutes decluttering your desk or home screen—it gives the exact same "fresh upgrade" dopamine hit for free.',
+        'Books & Media': 'Put it on your library hold list tonight. By the time it arrives free, you will know if you actually wanted it.',
         'Hobbies & Fitness': 'Complete 3 full sessions using zero new gear first. Earn the upgrade with consistency, not a checkout button.',
+        'Home Decor': 'Clear one surface completely and restyle it using items from another room—instant refresh, zero spend.',
         'Everyday Carry': 'Empty your current daily bag, wipe it down, and repack only the essentials—instant reset, zero spend.',
         Other: 'Close the browser tab, drink a glass of water, and park this on your Cooling-Off List for 72 hours.'
       };
@@ -547,7 +821,7 @@
         realityCheck: triggerRoasts[trigger] || triggerRoasts.boredom,
         substitutes,
         diyWorkaround: diyTips[category] || diyTips.Other,
-        thirtyDayForecast: `In 30 days, "${item}" will likely be sitting in a drawer or closet corner while you wish you still had that ${currency}${price.toFixed(2)}.`,
+        thirtyDayForecast: `In 30 days, "${item}" will likely be sitting in a drawer or closet corner while you wish you still had that ${formatMoney(price, currency)}.`,
         isOfflineFallback: true
       };
     }
@@ -583,9 +857,37 @@
         }
       }, [state]);
 
+      // Apply light/dark/system theme to <html>
+      const [systemDark, setSystemDark] = useState(() =>
+        typeof window !== 'undefined' && window.matchMedia
+          ? window.matchMedia('(prefers-color-scheme: dark)').matches
+          : false
+      );
+
+      useEffect(() => {
+        if (!window.matchMedia) return;
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        const listener = (e) => setSystemDark(e.matches);
+        if (mq.addEventListener) mq.addEventListener('change', listener);
+        else mq.addListener(listener);
+        return () => {
+          if (mq.removeEventListener) mq.removeEventListener('change', listener);
+          else mq.removeListener(listener);
+        };
+      }, []);
+
+      const isDark = state.settings.theme === 'dark' || (state.settings.theme === 'system' && systemDark);
+
+      useEffect(() => {
+        document.documentElement.classList.toggle('dark', isDark);
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0F1115' : '#FAF8F5');
+      }, [isDark]);
+
       // Navigation & UI state
       const [activeTab, setActiveTab] = useState('check'); // 'check' | 'cooling' | 'owned' | 'stats' | 'settings'
       const [toast, setToast] = useState(null);
+      const toastTimerRef = useRef(null);
       const [now, setNow] = useState(Date.now());
 
       // Tab 1: Reality Check Form state
@@ -594,16 +896,29 @@
       const [itemCategory, setItemCategory] = useState('Kitchen & Home');
       const [itemTrigger, setItemTrigger] = useState('boredom');
       const [itemNote, setItemNote] = useState('');
+      const [itemUrl, setItemUrl] = useState('');
+      const [itemUsesPerYear, setItemUsesPerYear] = useState('');
+      const [showExtraFields, setShowExtraFields] = useState(false);
       const [isAnalyzing, setIsAnalyzing] = useState(false);
       const [verdict, setVerdict] = useState(null);
+      const verdictRef = useRef(null);
+      const abortControllerRef = useRef(null);
+
+      // Tab 2: Cooling-Off expanded verdict state
+      const [expandedCoolingIds, setExpandedCoolingIds] = useState({});
 
       // Tab 3: What I Own state
       const [newOwnedName, setNewOwnedName] = useState('');
       const [newOwnedCategory, setNewOwnedCategory] = useState('Kitchen & Home');
       const [ownedSearch, setOwnedSearch] = useState('');
+      const [ownedCategoryFilter, setOwnedCategoryFilter] = useState('All');
       const [quickAddCategory, setQuickAddCategory] = useState('All');
+      const [showQuickAdd, setShowQuickAdd] = useState(() => state.inventory.length < 8);
 
-      // Tab 5: Settings API key & model state
+      // Tab 4: Stats timeframe filter
+      const [statsRange, setStatsRange] = useState('all'); // 'all' | '30d' | '7d'
+
+      // Tab 5: Settings state
       const [apiKeyDraft, setApiKeyDraft] = useState(state.apiKey || '');
       const [showApiKey, setShowApiKey] = useState(false);
       const [detectedModels, setDetectedModels] = useState([]);
@@ -612,11 +927,25 @@
       const [apiTestResult, setApiTestResult] = useState(null);
       const [customModelInput, setCustomModelInput] = useState('');
       const [isCustomModelMode, setIsCustomModelMode] = useState(false);
+      const [hourlyWageDraft, setHourlyWageDraft] = useState(String(state.settings.hourlyWage || 20));
+      const [goalTargetDraft, setGoalTargetDraft] = useState(
+        state.settings.goalTarget ? String(state.settings.goalTarget) : ''
+      );
+      const [pendingImport, setPendingImport] = useState(null);
+      const [confirmReset, setConfirmReset] = useState(false);
       const fileInputRef = useRef(null);
+
+      // Keep wage & goal drafts synced if changed by backup import/reset
+      useEffect(() => {
+        setHourlyWageDraft(String(state.settings.hourlyWage || 20));
+      }, [state.settings.hourlyWage]);
+
+      useEffect(() => {
+        setGoalTargetDraft(state.settings.goalTarget ? String(state.settings.goalTarget) : '');
+      }, [state.settings.goalTarget]);
 
       const activeModel = (state.settings.model || DEFAULT_GEMINI_MODEL).trim();
 
-      // Combined model options for the Settings dropdown (detected models first if fetched, then presets)
       const modelOptions = useMemo(() => {
         const list = [];
         const seen = new Set();
@@ -633,51 +962,107 @@
         return list;
       }, [detectedModels, activeModel]);
 
-      // Tick every second for live Cooling-Off timers
+      // Only tick every second when viewing Cooling-Off with active items; refresh once on tab/list change
       useEffect(() => {
+        setNow(Date.now());
+        if (activeTab !== 'cooling' || state.coolingList.length === 0) return;
         const timer = setInterval(() => setNow(Date.now()), 1000);
         return () => clearInterval(timer);
-      }, []);
+      }, [activeTab, state.coolingList.length]);
 
-      const showToast = (msg, tone = 'dark') => {
-        setToast({ msg, tone });
-        setTimeout(() => setToast(null), 3200);
+      // Refresh ready count periodically (every 30s) when off the cooling tab if items exist
+      useEffect(() => {
+        if (activeTab === 'cooling' || state.coolingList.length === 0) return;
+        const timer = setInterval(() => setNow(Date.now()), 30000);
+        return () => clearInterval(timer);
+      }, [activeTab, state.coolingList.length]);
+
+      const showToast = (msg, tone = 'dark', action = null) => {
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        setToast({ msg, tone, action });
+        toastTimerRef.current = setTimeout(() => {
+          setToast(null);
+          toastTimerRef.current = null;
+        }, action ? 5200 : 3200);
       };
 
-      // Derived metrics
+      // Derived metrics for live form
       const numericPrice = Math.max(0, parseFloat(itemPrice) || 0);
       const hourlyWage = Math.max(1, parseFloat(state.settings.hourlyWage) || 20);
       const hoursWorked = numericPrice / hourlyWage;
+      const estimatedUses = Math.max(0, parseInt(itemUsesPerYear, 10) || 0);
+      const costPerUse = estimatedUses > 0 && numericPrice > 0 ? numericPrice / estimatedUses : 0;
+      const goalName = (state.settings.goalName || '').trim();
+      const goalTarget = Math.max(0, parseFloat(state.settings.goalTarget) || 0);
+      const goalImpactPct = goalName && goalTarget > 0 && numericPrice > 0 ? (numericPrice / goalTarget) * 100 : 0;
+
+      // Cooling-Off sorting: Ready to decide items first, then soonest expiring
+      const sortedCoolingList = useMemo(() => {
+        return [...state.coolingList].sort((a, b) => {
+          const aReady = a.endsAt <= now;
+          const bReady = b.endsAt <= now;
+          if (aReady !== bReady) return aReady ? -1 : 1;
+          return a.endsAt - b.endsAt;
+        });
+      }, [state.coolingList, now]);
+
+      const readyCoolingCount = useMemo(
+        () => state.coolingList.filter((c) => c.endsAt <= now).length,
+        [state.coolingList, now]
+      );
+
+      // All-time total saved (for header pill & goal bar)
+      const allTimeSaved = useMemo(
+        () =>
+          state.history
+            .filter((h) => h.outcome === 'skipped')
+            .reduce((sum, h) => sum + (h.price || 0), 0),
+        [state.history]
+      );
+
+      // Filtered history & stats for Stats tab
+      const filteredHistory = useMemo(() => {
+        if (statsRange === 'all') return state.history;
+        const cutoff = Date.now() - (statsRange === '7d' ? 7 : 30) * 86400 * 1000;
+        return state.history.filter((h) => (h.resolvedAt || 0) >= cutoff);
+      }, [state.history, statsRange]);
 
       const stats = useMemo(() => {
-        const skipped = state.history.filter((h) => h.outcome === 'skipped');
-        const bought = state.history.filter((h) => h.outcome === 'bought');
+        const skipped = filteredHistory.filter((h) => h.outcome === 'skipped');
+        const bought = filteredHistory.filter((h) => h.outcome === 'bought');
         const totalSaved = skipped.reduce((sum, h) => sum + (h.price || 0), 0);
+        const totalSpent = bought.reduce((sum, h) => sum + (h.price || 0), 0);
         const hoursSaved = skipped.reduce((sum, h) => sum + (h.hoursWorked || 0), 0);
         const totalDecisions = skipped.length + bought.length;
-        const winRate = totalDecisions > 0 ? Math.round((skipped.length / totalDecisions) * 100) : 100;
+        const winRate = totalDecisions > 0 ? Math.round((skipped.length / totalDecisions) * 100) : null;
 
-        // Trigger breakdown
         const byTrigger = TRIGGERS.map((t) => {
-          const matching = state.history.filter((h) => h.trigger === t.id);
+          const matching = filteredHistory.filter((h) => h.trigger === t.id);
           const skippedMatching = matching.filter((h) => h.outcome === 'skipped');
+          const boughtMatching = matching.filter((h) => h.outcome === 'bought');
           const savedAmt = skippedMatching.reduce((s, h) => s + (h.price || 0), 0);
+          const spentAmt = boughtMatching.reduce((s, h) => s + (h.price || 0), 0);
           return {
             ...t,
             count: matching.length,
             skippedCount: skippedMatching.length,
-            savedAmt
+            boughtCount: boughtMatching.length,
+            savedAmt,
+            spentAmt
           };
         }).sort((a, b) => b.count - a.count);
 
         return {
           totalSaved,
+          totalSpent,
           hoursSaved,
           defeatedCount: skipped.length,
+          boughtCount: bought.length,
+          totalDecisions,
           winRate,
           byTrigger
         };
-      }, [state.history]);
+      }, [filteredHistory]);
 
       // Smart "Likely Also Own" dynamic suggestions
       const smartOwnedSuggestions = useMemo(() => {
@@ -705,62 +1090,90 @@
       // ==========================================
       // 5. HANDLERS: REALITY CHECK (GEMINI + FALLBACK)
       // ==========================================
-      const handleRealityCheck = async (e) => {
-        e.preventDefault();
-        if (!itemName.trim()) {
+      const runRealityCheck = async (snapshot, toneOverride = null) => {
+        if (!snapshot.name) {
           showToast('Type what you want to buy first!', 'rose');
           return;
         }
-        if (numericPrice <= 0) {
+        if (snapshot.price <= 0) {
           showToast('Enter a valid price above 0.', 'rose');
           return;
         }
+
+        if (abortControllerRef.current) {
+          abortControllerRef.current.abort();
+        }
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
 
         setIsAnalyzing(true);
         setVerdict(null);
 
         const activeKey = (state.apiKey || '').trim();
-        const triggerObj = TRIGGERS.find((t) => t.id === itemTrigger);
+        const effectiveTone = toneOverride || state.settings.bluntness;
+        const triggerObj = TRIGGERS.find((t) => t.id === snapshot.trigger);
 
-        // If user hasn't added their own Gemini API key yet, use smart offline generator immediately
+        const scrollToVerdict = () => {
+          setTimeout(() => {
+            verdictRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 80);
+        };
+
+        // Offline mode when no API key is configured
         if (!activeKey) {
-          await new Promise((r) => setTimeout(r, 450));
+          await new Promise((r) => setTimeout(r, 320));
+          if (controller.signal.aborted) return;
           const fallback = generateFallbackVerdict({
-            item: itemName.trim(),
-            price: numericPrice,
-            category: itemCategory,
-            trigger: itemTrigger,
-            hoursWorked,
-            currency: state.settings.currency,
-            bluntness: state.settings.bluntness,
-            inventory: state.inventory
+            item: snapshot.name,
+            price: snapshot.price,
+            category: snapshot.category,
+            trigger: snapshot.trigger,
+            hoursWorked: snapshot.hoursWorked,
+            currency: snapshot.currency,
+            bluntness: effectiveTone,
+            inventory: state.inventory,
+            goalName,
+            goalTarget,
+            estimatedUses: snapshot.estimatedUses
           });
-          setVerdict(fallback);
+          setVerdict({ ...fallback, snapshot, toneUsed: effectiveTone });
           setIsAnalyzing(false);
+          scrollToVerdict();
           return;
         }
 
-        // Live Gemini API call using user's local API key
         const toneInstruction = {
           gentle: 'Warm, calm, supportive, and gently logical.',
           playful: 'Playful, witty, slightly blunt best friend who lovingly roasts impulse shopping.',
           savage: 'Hilariously blunt, sharp de-influencer who exposes marketing hype with zero sugarcoating.'
-        }[state.settings.bluntness];
+        }[effectiveTone];
 
         const ownedListText =
           state.inventory.length > 0
             ? state.inventory.map((i) => `- ${i.name} (${i.category})`).join('\n')
             : 'None listed yet.';
 
+        const goalContext =
+          goalName && goalTarget > 0
+            ? `- User's active savings goal: "${goalName}" (${formatMoney(goalTarget, snapshot.currency)} target; this purchase equals ${((snapshot.price / goalTarget) * 100).toFixed(1)}% of their goal)`
+            : '';
+
+        const usesContext =
+          snapshot.estimatedUses > 0
+            ? `- Estimated uses per year: ${snapshot.estimatedUses} (${formatMoney(snapshot.price / snapshot.estimatedUses, snapshot.currency)} per use)`
+            : '';
+
         const prompt = `You are "Hold On.", an anti-impulse-buying coach.
 Tone: ${toneInstruction}
 
 The user is tempted to buy:
-- Item: "${itemName.trim()}"
-- Price: ${state.settings.currency}${numericPrice.toFixed(2)} (${formatHours(hoursWorked)} of their work at ${state.settings.currency}${hourlyWage}/hr)
-- Category: ${itemCategory}
-- Emotional/Shopping Trigger: ${triggerObj ? triggerObj.label : itemTrigger}
-${itemNote.trim() ? `- User's excuse/note: "${itemNote.trim()}"` : ''}
+- Item: "${snapshot.name}"
+- Price: ${formatMoney(snapshot.price, snapshot.currency)} (${formatHours(snapshot.hoursWorked)} of their work at ${snapshot.currency}${hourlyWage}/hr)
+- Category: ${snapshot.category}
+- Emotional/Shopping Trigger: ${triggerObj ? triggerObj.label : snapshot.trigger}
+${snapshot.note ? `- User's excuse/note: "${snapshot.note}"` : ''}
+${usesContext}
+${goalContext}
 
 Items the user ALREADY OWNS:
 ${ownedListText}
@@ -768,9 +1181,9 @@ ${ownedListText}
 Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema:
 {
   "headline": "Short punchy 1-sentence verdict",
-  "realityCheck": "2-3 sentences calling out their specific trigger and the ${formatHours(hoursWorked)} life-energy cost",
+  "realityCheck": "2-3 sentences calling out their specific trigger, the ${formatHours(snapshot.hoursWorked)} life-energy cost${goalName ? `, and how this delays their ${goalName} goal` : ''}",
   "substitutes": ["Specific item from their owned list if relevant OR common household substitute 1", "Substitute 2"],
-  "diyWorkaround": "Concrete ${state.settings.currency}0 / free way to achieve the same result or scratch the itch today",
+  "diyWorkaround": "Concrete ${snapshot.currency}0 / free way to achieve the same result or scratch the itch today",
   "thirtyDayForecast": "1-2 sentences predicting where this item will be in 30 days"
 }`;
 
@@ -780,35 +1193,49 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
             model: activeModel,
             prompt,
             temperature: 0.85,
-            expectJson: true
+            expectJson: true,
+            signal: controller.signal,
+            timeoutMs: 25000
           });
 
           const rawText = extractGeminiResponseText(data);
           const parsed = parseAiJsonResponse(rawText);
 
           setVerdict({
-            headline: parsed.headline || `Think twice before spending ${formatHours(hoursWorked)} on this.`,
+            headline: parsed.headline || `Think twice before spending ${formatHours(snapshot.hoursWorked)} on this.`,
             realityCheck: parsed.realityCheck || '',
             substitutes: Array.isArray(parsed.substitutes) ? parsed.substitutes : [],
             diyWorkaround: parsed.diyWorkaround || '',
             thirtyDayForecast: parsed.thirtyDayForecast || '',
             isOfflineFallback: false,
-            modelUsed
+            modelUsed,
+            toneUsed: effectiveTone,
+            snapshot
           });
+          scrollToVerdict();
         } catch (err) {
+          if (err.name === 'AbortError') {
+            showToast('Reality check cancelled.', 'dark');
+            return;
+          }
           console.error('AI request failed, falling back to local engine:', err);
           const fallback = generateFallbackVerdict({
-            item: itemName.trim(),
-            price: numericPrice,
-            category: itemCategory,
-            trigger: itemTrigger,
-            hoursWorked,
-            currency: state.settings.currency,
-            bluntness: state.settings.bluntness,
-            inventory: state.inventory
+            item: snapshot.name,
+            price: snapshot.price,
+            category: snapshot.category,
+            trigger: snapshot.trigger,
+            hoursWorked: snapshot.hoursWorked,
+            currency: snapshot.currency,
+            bluntness: effectiveTone,
+            inventory: state.inventory,
+            goalName,
+            goalTarget,
+            estimatedUses: snapshot.estimatedUses
           });
           setVerdict({
             ...fallback,
+            snapshot,
+            toneUsed: effectiveTone,
             apiError: {
               status: err.status || null,
               apiStatus: err.apiStatus || '',
@@ -819,9 +1246,45 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
           });
           const statusLabel = err.status ? `HTTP ${err.status}` : 'Error';
           showToast(`Gemini API failed (${statusLabel}) — used Smart Offline Mode.`, 'rose');
+          scrollToVerdict();
         } finally {
+          if (abortControllerRef.current === controller) {
+            abortControllerRef.current = null;
+          }
           setIsAnalyzing(false);
         }
+      };
+
+      const buildCurrentSnapshot = () => ({
+        name: itemName.trim(),
+        price: numericPrice,
+        category: itemCategory,
+        trigger: itemTrigger,
+        note: itemNote.trim(),
+        url: normalizeSafeUrl(itemUrl),
+        estimatedUses,
+        hoursWorked,
+        currency: state.settings.currency
+      });
+
+      const handleRealityCheckSubmit = (e) => {
+        e.preventDefault();
+        runRealityCheck(buildCurrentSnapshot());
+      };
+
+      const handleCancelAnalysis = () => {
+        if (abortControllerRef.current) {
+          abortControllerRef.current.abort();
+          abortControllerRef.current = null;
+          setIsAnalyzing(false);
+        }
+      };
+
+      const handleEscalateTone = () => {
+        if (!verdict?.snapshot) return;
+        const currentIdx = TONE_ORDER.indexOf(verdict.toneUsed || state.settings.bluntness);
+        const nextTone = TONE_ORDER[Math.min(TONE_ORDER.length - 1, currentIdx + 1)];
+        runRealityCheck(verdict.snapshot, nextTone);
       };
 
       const handleTestApiConnection = async () => {
@@ -830,7 +1293,6 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
           showToast('Paste a Gemini API key first.', 'rose');
           return;
         }
-        // Save the drafted key automatically if it differs so testing and usage stay aligned
         if (keyToTest !== state.apiKey) {
           setState((prev) => ({ ...prev, apiKey: keyToTest }));
         }
@@ -843,7 +1305,8 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
             model: activeModel,
             prompt: 'Reply with a JSON object: {"status":"ok"}',
             temperature: 0,
-            expectJson: true
+            expectJson: true,
+            timeoutMs: 20000
           });
           extractGeminiResponseText(data);
           const elapsedMs = Date.now() - startedAt;
@@ -915,45 +1378,77 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
         }
       };
 
-      // Action handlers from Verdict
-      const parkInCoolingList = (durationHours) => {
-        if (!itemName.trim() || numericPrice <= 0) return;
+      // Action handlers for Cooling-Off & Decisions
+      const clearCheckForm = () => {
+        setVerdict(null);
+        setItemName('');
+        setItemPrice('');
+        setItemNote('');
+        setItemUrl('');
+        setItemUsesPerYear('');
+      };
+
+      const parkInCoolingList = (durationHours, useFormDirectly = false) => {
+        const snap = !useFormDirectly && verdict?.snapshot ? verdict.snapshot : buildCurrentSnapshot();
+        if (!snap.name || snap.price <= 0) {
+          showToast('Enter an item name and price first.', 'rose');
+          return;
+        }
         const addedAt = Date.now();
         const newEntry = {
-          id: 'cool-' + addedAt,
-          name: itemName.trim(),
-          price: numericPrice,
-          category: itemCategory,
-          trigger: itemTrigger,
-          hoursWorked,
+          id: 'cool-' + addedAt + '-' + Math.random().toString(36).slice(2, 5),
+          name: snap.name,
+          price: snap.price,
+          category: snap.category,
+          trigger: snap.trigger,
+          note: snap.note || '',
+          url: snap.url || '',
+          estimatedUses: snap.estimatedUses || 0,
+          hoursWorked: snap.hoursWorked,
           durationHours,
           addedAt,
-          endsAt: addedAt + durationHours * 3600 * 1000
+          endsAt: addedAt + durationHours * 3600 * 1000,
+          verdictSummary:
+            !useFormDirectly && verdict
+              ? {
+                  headline: verdict.headline,
+                  realityCheck: verdict.realityCheck,
+                  diyWorkaround: verdict.diyWorkaround,
+                  thirtyDayForecast: verdict.thirtyDayForecast
+                }
+              : null
         };
         setState((prev) => ({
           ...prev,
           coolingList: [newEntry, ...prev.coolingList]
         }));
-        setVerdict(null);
-        setItemName('');
-        setItemPrice('');
-        setItemNote('');
+        clearCheckForm();
         setActiveTab('cooling');
         showToast(`Parked for ${durationHours === 168 ? '7 days' : durationHours + 'h'}!`, 'emerald');
       };
 
+      const discardCoolingItem = (item) => {
+        setState((prev) => ({
+          ...prev,
+          coolingList: prev.coolingList.filter((c) => c.id !== item.id)
+        }));
+        showToast(`Removed "${item.name}" from Cooling-Off.`, 'dark', {
+          label: 'Undo',
+          onClick: () => {
+            setState((prev) => ({
+              ...prev,
+              coolingList: [item, ...prev.coolingList]
+            }));
+          }
+        });
+      };
+
       const logDecision = (outcome, itemObj = null) => {
-        const target = itemObj || {
-          name: itemName.trim(),
-          price: numericPrice,
-          category: itemCategory,
-          trigger: itemTrigger,
-          hoursWorked
-        };
+        const target = itemObj || verdict?.snapshot || buildCurrentSnapshot();
         if (!target.name) return;
 
         const record = {
-          id: 'hist-' + Date.now(),
+          id: 'hist-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
           name: target.name,
           price: target.price,
           category: target.category,
@@ -970,17 +1465,42 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
         }));
 
         if (!itemObj) {
-          setVerdict(null);
-          setItemName('');
-          setItemPrice('');
-          setItemNote('');
+          clearCheckForm();
         }
 
         if (outcome === 'skipped') {
-          showToast(`Nice! You just saved ${state.settings.currency}${target.price.toFixed(2)}!`, 'emerald');
+          showToast(`Nice! You just saved ${formatMoney(target.price, state.settings.currency)}!`, 'emerald');
         } else {
-          showToast(`Logged "${target.name}" — no shame, just data.`, 'dark');
+          const alreadyOwned = state.inventory.some(
+            (i) => i.name.toLowerCase() === target.name.toLowerCase()
+          );
+          showToast(
+            `Logged "${target.name}" — no shame, just data.`,
+            'dark',
+            alreadyOwned
+              ? null
+              : {
+                  label: '+ Add to Owned',
+                  onClick: () => addInventoryItem(target.name, target.category)
+                }
+          );
         }
+      };
+
+      const deleteHistoryItem = (entry) => {
+        setState((prev) => ({
+          ...prev,
+          history: prev.history.filter((h) => h.id !== entry.id)
+        }));
+        showToast(`Deleted "${entry.name}" from log.`, 'dark', {
+          label: 'Undo',
+          onClick: () => {
+            setState((prev) => ({
+              ...prev,
+              history: [entry, ...prev.history].sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0))
+            }));
+          }
+        });
       };
 
       const extendCoolingItem = (id, extraHours = 24) => {
@@ -996,7 +1516,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
       };
 
       // ==========================================
-      // 6. HANDLERS: INVENTORY & BACKUP
+      // 6. HANDLERS: INVENTORY, BACKUP & RESET
       // ==========================================
       const addInventoryItem = (name, category) => {
         const trimmed = name.trim();
@@ -1009,23 +1529,37 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
         setState((prev) => ({
           ...prev,
           inventory: [
-            { id: 'inv-' + Date.now() + Math.random().toString(36).slice(2, 6), name: trimmed, category, addedAt: Date.now() },
+            {
+              id: 'inv-' + Date.now() + Math.random().toString(36).slice(2, 6),
+              name: trimmed,
+              category: category || 'Other',
+              addedAt: Date.now()
+            },
             ...prev.inventory
           ]
         }));
         showToast(`Added "${trimmed}"`, 'emerald');
       };
 
-      const removeInventoryItem = (id) => {
+      const removeInventoryItem = (item) => {
         setState((prev) => ({
           ...prev,
-          inventory: prev.inventory.filter((i) => i.id !== id)
+          inventory: prev.inventory.filter((i) => i.id !== item.id)
         }));
+        showToast(`Removed "${item.name}".`, 'dark', {
+          label: 'Undo',
+          onClick: () => {
+            setState((prev) => ({
+              ...prev,
+              inventory: [item, ...prev.inventory]
+            }));
+          }
+        });
       };
 
       const handleExportBackup = () => {
-        // Exclude raw API key from exported backup file for safety
         const exportPayload = {
+          version: 2,
           exportedAt: new Date().toISOString(),
           app: 'Hold On.',
           inventory: state.inventory,
@@ -1043,36 +1577,112 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
         showToast('Backup downloaded!', 'emerald');
       };
 
-      const handleImportBackup = (e) => {
+      const handleImportFileSelected = (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         const reader = new FileReader();
         reader.onload = (ev) => {
           try {
             const parsed = JSON.parse(ev.target.result);
-            setState((prev) => ({
-              ...prev,
-              inventory: Array.isArray(parsed.inventory) ? parsed.inventory : prev.inventory,
-              coolingList: Array.isArray(parsed.coolingList) ? parsed.coolingList : prev.coolingList,
-              history: Array.isArray(parsed.history) ? parsed.history : prev.history,
-              settings: parsed.settings ? { ...prev.settings, ...parsed.settings } : prev.settings
-            }));
-            showToast('Backup restored successfully!', 'emerald');
+            if (!parsed || typeof parsed !== 'object') {
+              throw new Error('Not a JSON object');
+            }
+            const hasKnownField =
+              Array.isArray(parsed.inventory) ||
+              Array.isArray(parsed.coolingList) ||
+              Array.isArray(parsed.history) ||
+              (parsed.settings && typeof parsed.settings === 'object');
+            if (!hasKnownField) {
+              throw new Error('Missing Hold On. backup fields');
+            }
+            setPendingImport({
+              fileName: file.name,
+              data: parsed,
+              counts: {
+                inventory: Array.isArray(parsed.inventory) ? parsed.inventory.length : 0,
+                coolingList: Array.isArray(parsed.coolingList) ? parsed.coolingList.length : 0,
+                history: Array.isArray(parsed.history) ? parsed.history.length : 0
+              }
+            });
           } catch (err) {
-            showToast('Invalid backup file.', 'rose');
+            showToast('Invalid backup file format.', 'rose');
           }
         };
         reader.readAsText(file);
         e.target.value = '';
       };
 
+      const applyPendingImport = (mode) => {
+        if (!pendingImport) return;
+        const parsed = pendingImport.data;
+        setState((prev) => {
+          if (mode === 'replace') {
+            return {
+              ...prev,
+              inventory: Array.isArray(parsed.inventory) ? parsed.inventory : prev.inventory,
+              coolingList: Array.isArray(parsed.coolingList) ? parsed.coolingList : prev.coolingList,
+              history: Array.isArray(parsed.history) ? parsed.history : prev.history,
+              settings: parsed.settings ? { ...DEFAULT_STATE.settings, ...prev.settings, ...parsed.settings } : prev.settings
+            };
+          }
+          // Merge without duplicates
+          const existingInvNames = new Set(prev.inventory.map((i) => i.name.toLowerCase()));
+          const mergedInv = [
+            ...prev.inventory,
+            ...(Array.isArray(parsed.inventory)
+              ? parsed.inventory.filter((i) => i?.name && !existingInvNames.has(i.name.toLowerCase()))
+              : [])
+          ];
+          const existingCoolIds = new Set(prev.coolingList.map((c) => c.id));
+          const mergedCool = [
+            ...prev.coolingList,
+            ...(Array.isArray(parsed.coolingList)
+              ? parsed.coolingList.filter((c) => c?.id && !existingCoolIds.has(c.id))
+              : [])
+          ];
+          const existingHistIds = new Set(prev.history.map((h) => h.id));
+          const mergedHist = [
+            ...prev.history,
+            ...(Array.isArray(parsed.history)
+              ? parsed.history.filter((h) => h?.id && !existingHistIds.has(h.id))
+              : [])
+          ].sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0));
+
+          return {
+            ...prev,
+            inventory: mergedInv,
+            coolingList: mergedCool,
+            history: mergedHist,
+            settings: parsed.settings ? { ...prev.settings, ...parsed.settings } : prev.settings
+          };
+        });
+        setPendingImport(null);
+        showToast(mode === 'replace' ? 'Backup restored (replaced data).' : 'Backup merged cleanly!', 'emerald');
+      };
+
+      const handleResetAllData = () => {
+        setState((prev) => ({
+          ...DEFAULT_STATE,
+          apiKey: prev.apiKey, // Preserve API key so user doesn't have to re-paste it
+          settings: {
+            ...DEFAULT_STATE.settings,
+            theme: prev.settings.theme,
+            model: prev.settings.model
+          }
+        }));
+        setVerdict(null);
+        setConfirmReset(false);
+        showToast('All items, timers, and stats cleared (API key kept).', 'dark');
+      };
+
       // Filtered owned items
       const filteredInventory = useMemo(() => {
         return state.inventory.filter((item) => {
           const matchesSearch = item.name.toLowerCase().includes(ownedSearch.toLowerCase());
-          return matchesSearch;
+          const matchesCat = ownedCategoryFilter === 'All' || item.category === ownedCategoryFilter;
+          return matchesSearch && matchesCat;
         });
-      }, [state.inventory, ownedSearch]);
+      }, [state.inventory, ownedSearch, ownedCategoryFilter]);
 
       // Quick-add chips filtered by category tab
       const visibleQuickAddChips = useMemo(() => {
@@ -1088,78 +1698,154 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
         return entries;
       }, [quickAddCategory, state.inventory]);
 
+      const toggleTheme = () => {
+        const next = isDark ? 'light' : 'dark';
+        setState((prev) => ({
+          ...prev,
+          settings: { ...prev.settings, theme: next }
+        }));
+      };
+
+      const commitHourlyWage = () => {
+        const parsed = parseFloat(hourlyWageDraft);
+        const valid = Number.isFinite(parsed) && parsed >= 1 ? parsed : 20;
+        setHourlyWageDraft(String(valid));
+        setState((prev) => ({
+          ...prev,
+          settings: { ...prev.settings, hourlyWage: valid }
+        }));
+      };
+
+      const commitGoalTarget = () => {
+        const parsed = parseFloat(goalTargetDraft);
+        const valid = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+        setGoalTargetDraft(valid > 0 ? String(valid) : '');
+        setState((prev) => ({
+          ...prev,
+          settings: { ...prev.settings, goalTarget: valid }
+        }));
+      };
+
+      const desktopTabs = [
+        { id: 'check', label: 'Check', icon: 'flame' },
+        {
+          id: 'cooling',
+          label: `Cooling-Off (${state.coolingList.length})`,
+          icon: 'clock',
+          readyCount: readyCoolingCount
+        },
+        { id: 'owned', label: `Owned (${state.inventory.length})`, icon: 'box' },
+        { id: 'stats', label: 'Stats', icon: 'piggy' },
+        { id: 'settings', label: 'Settings', icon: 'settings' }
+      ];
+
+      const mobileTabs = [
+        { id: 'check', label: 'Check', icon: 'flame' },
+        {
+          id: 'cooling',
+          label: 'Cooling-Off',
+          icon: 'clock',
+          badge: state.coolingList.length,
+          readyCount: readyCoolingCount
+        },
+        { id: 'owned', label: 'Owned', icon: 'box' },
+        { id: 'stats', label: 'Stats', icon: 'piggy' },
+        { id: 'settings', label: 'Settings', icon: 'settings' }
+      ];
+
+      const canEscalateTone =
+        verdict && TONE_ORDER.indexOf(verdict.toneUsed || state.settings.bluntness) < TONE_ORDER.length - 1;
+
       // ==========================================
       // 7. RENDER UI
       // ==========================================
       return (
-        <div className="min-h-screen flex flex-col pb-24 md:pb-12">
+        <div className="min-h-screen flex flex-col pb-24 md:pb-12 text-zinc-900 dark:text-zinc-100">
           {/* Top Header */}
-          <header className="sticky top-0 z-30 bg-[#FAF8F5]/90 backdrop-blur-md border-b border-stone-200/80">
-            <div className="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-zinc-900 text-white flex items-center justify-center font-extrabold text-lg shadow-sm">
+          <header className="sticky top-0 z-30 bg-[#FAF8F5]/90 dark:bg-[#0F1115]/90 backdrop-blur-md border-b border-stone-200/80 dark:border-zinc-800">
+            <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 shrink-0 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center font-extrabold text-lg shadow-sm">
                   H.
                 </div>
-                <div>
-                  <h1 className="font-extrabold text-lg tracking-tight leading-none text-zinc-900">
+                <div className="truncate">
+                  <h1 className="font-extrabold text-lg tracking-tight leading-none text-zinc-900 dark:text-white">
                     Hold On.
                   </h1>
-                  <p className="text-[11px] font-medium text-stone-500 mt-0.5">
-                    De-influencing & impulse pause
+                  <p className="text-[11px] font-medium text-stone-600 dark:text-zinc-400 mt-0.5 truncate">
+                    De-influencing &amp; impulse pause
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {/* Saved Money Pill */}
                 <button
+                  type="button"
                   onClick={() => setActiveTab('stats')}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold hover:bg-emerald-100 transition"
+                  className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
-                  <Icon name="piggy" className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>
-                    {state.settings.currency}
-                    {stats.totalSaved.toFixed(0)} saved
-                  </span>
+                  <Icon name="piggy" className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>{formatMoney(allTimeSaved, state.settings.currency)} saved</span>
                 </button>
 
-                {/* API Key Status Badge */}
+                {/* API Key Status Badge (visible on mobile & desktop) */}
                 <button
+                  type="button"
                   onClick={() => setActiveTab('settings')}
-                  title="Configure Gemini API Key"
-                  className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition ${
+                  title={state.apiKey ? `Gemini Live (${activeModel})` : 'Add Gemini API Key'}
+                  aria-label={state.apiKey ? 'Gemini AI Live — open Settings' : 'Add Gemini API Key in Settings'}
+                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
                     state.apiKey
-                      ? 'bg-zinc-900 text-white border-zinc-900'
-                      : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                      : 'bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60'
                   }`}
                 >
                   <Icon name="sparkles" className="w-3.5 h-3.5" />
-                  <span>{state.apiKey ? 'AI Live' : 'Add AI Key'}</span>
+                  <span className="hidden sm:inline">{state.apiKey ? 'AI Live' : 'Add AI Key'}</span>
+                  <span className="sm:hidden">{state.apiKey ? 'AI' : 'Key'}</span>
+                </button>
+
+                {/* Theme Toggle */}
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                  title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                  className="p-2 rounded-full border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
+                >
+                  <Icon name={isDark ? 'sun' : 'moon'} className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
 
             {/* Desktop Navigation Tabs */}
-            <nav className="hidden md:block max-w-3xl mx-auto px-4 pb-2.5">
-              <div className="grid grid-cols-5 gap-1.5 bg-stone-200/60 p-1 rounded-2xl">
-                {[
-                  { id: 'check', label: 'Reality Check', icon: 'flame' },
-                  { id: 'cooling', label: `Cooling-Off (${state.coolingList.length})`, icon: 'clock' },
-                  { id: 'owned', label: `What I Own (${state.inventory.length})`, icon: 'box' },
-                  { id: 'stats', label: 'Saved & Stats', icon: 'piggy' },
-                  { id: 'settings', label: 'Settings & Key', icon: 'settings' }
-                ].map((tab) => (
+            <nav className="hidden md:block max-w-3xl mx-auto px-4 pb-2.5" aria-label="Main navigation">
+              <div
+                role="tablist"
+                className="grid grid-cols-5 gap-1.5 bg-stone-200/70 dark:bg-zinc-900 p-1 rounded-2xl border border-transparent dark:border-zinc-800"
+              >
+                {desktopTabs.map((tab) => (
                   <button
                     key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition ${
+                    className={`relative flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
                       activeTab === tab.id
-                        ? 'bg-white text-zinc-900 shadow-sm'
-                        : 'text-stone-600 hover:text-zinc-900'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                        : 'text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
                     }`}
                   >
-                    <Icon name={tab.icon} className="w-3.5 h-3.5" />
+                    <Icon name={tab.icon} className="w-3.5 h-3.5 shrink-0" />
                     <span>{tab.label}</span>
+                    {tab.readyCount > 0 && (
+                      <span
+                        title={`${tab.readyCount} ready to decide`}
+                        className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+                      />
+                    )}
                   </button>
                 ))}
               </div>
@@ -1168,9 +1854,13 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
 
           {/* Toast Notification */}
           {toast && (
-            <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full shadow-lg text-xs font-bold flex items-center gap-2 transition-all bg-zinc-900 text-white border border-zinc-700">
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] px-4 py-2.5 rounded-full shadow-lg text-xs font-bold flex items-center gap-2.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border border-zinc-700 dark:border-zinc-300"
+            >
               <span
-                className={`w-2 h-2 rounded-full ${
+                className={`w-2 h-2 rounded-full shrink-0 ${
                   toast.tone === 'emerald'
                     ? 'bg-emerald-400'
                     : toast.tone === 'rose'
@@ -1178,7 +1868,19 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                     : 'bg-amber-400'
                 }`}
               />
-              <span>{toast.msg}</span>
+              <span className="truncate">{toast.msg}</span>
+              {toast.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.action.onClick();
+                    setToast(null);
+                  }}
+                  className="shrink-0 px-2.5 py-1 rounded-full bg-white/15 dark:bg-zinc-900/15 hover:bg-white/25 dark:hover:bg-zinc-900/25 underline transition"
+                >
+                  {toast.action.label}
+                </button>
+              )}
             </div>
           )}
 
@@ -1189,79 +1891,132 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                ============================================ */}
             {activeTab === 'check' && (
               <div className="space-y-6">
-                <div className="bg-white rounded-3xl border border-stone-200/90 shadow-sm p-5 sm:p-7">
+                {/* First-visit Quick-Setup Strip */}
+                {!state.onboardingDismissed && state.history.length === 0 && (
+                  <div className="bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs text-amber-950 dark:text-amber-100 space-y-0.5">
+                      <div className="font-extrabold">Quick setup for sharper reality checks</div>
+                      <p className="text-amber-900/90 dark:text-amber-200/80">
+                        Currently calculating work hours at <strong>{state.settings.currency}{hourlyWage}/hr</strong>
+                        {state.apiKey ? '' : ' in Offline Mode'}. Set your real wage, a savings goal, or a free Gemini key in Settings.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('settings')}
+                        className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 transition"
+                      >
+                        Personalize
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Dismiss welcome banner"
+                        onClick={() => setState((prev) => ({ ...prev, onboardingDismissed: true }))}
+                        className="p-1.5 rounded-lg text-amber-800 dark:text-amber-300 hover:bg-amber-200/60 dark:hover:bg-amber-900/50 transition"
+                      >
+                        <Icon name="x" className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200/90 dark:border-zinc-800 shadow-sm p-5 sm:p-7">
                   <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
                     <div>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 text-[11px] font-bold uppercase tracking-wider mb-2">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold uppercase tracking-wider mb-2">
                         <Icon name="flame" className="w-3.5 h-3.5" />
                         Impulse Checkpoint
                       </span>
-                      <h2 className="text-2xl font-extrabold tracking-tight text-zinc-900">
+                      <h2 className="text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
                         What are you tempted to buy?
                       </h2>
                     </div>
 
-                    {/* Live Hours-Worked Pill */}
-                    <div className="bg-stone-100 border border-stone-200 rounded-2xl px-3.5 py-2 text-right">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                    {/* Clickable Live Life-Energy Pill */}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('settings')}
+                      title="Click to edit your hourly wage or savings goal in Settings"
+                      className="bg-stone-100 dark:bg-zinc-800/80 hover:bg-stone-200/80 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 rounded-2xl px-3.5 py-2 text-right transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
+                    >
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-stone-600 dark:text-zinc-400">
                         Life-Energy Cost
                       </div>
-                      <div className="text-base font-extrabold text-zinc-900">
+                      <div className="text-base font-extrabold text-zinc-900 dark:text-white">
                         {numericPrice > 0 ? formatHours(hoursWorked) : '0 hrs'}
                       </div>
-                      <div className="text-[10px] text-stone-500">
-                        at {state.settings.currency}
-                        {hourlyWage}/hr
+                      <div className="text-[10px] text-stone-600 dark:text-zinc-400">
+                        at {state.settings.currency}{hourlyWage}/hr • Edit
                       </div>
-                    </div>
+                      {costPerUse > 0 && (
+                        <div className="text-[10px] font-bold text-rose-700 dark:text-rose-300 mt-0.5">
+                          {formatMoney(costPerUse, state.settings.currency)} / use
+                        </div>
+                      )}
+                      {goalImpactPct > 0 && (
+                        <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                          {goalImpactPct.toFixed(1)}% of {goalName}
+                        </div>
+                      )}
+                    </button>
                   </div>
 
-                  <form onSubmit={handleRealityCheck} className="space-y-4">
+                  <form onSubmit={handleRealityCheckSubmit} className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                       <div className="sm:col-span-2">
-                        <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                        <label
+                          htmlFor="check-item-name"
+                          className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5"
+                        >
                           Item Name
                         </label>
                         <input
+                          id="check-item-name"
                           type="text"
                           value={itemName}
                           onChange={(e) => setItemName(e.target.value)}
-                          placeholder="e.g., £60 electric mug warmer, 3rd pair of beige loafers..."
-                          className="w-full px-4 py-3 rounded-2xl bg-stone-50 border border-stone-200 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:bg-white transition"
+                          placeholder={`e.g., ${state.settings.currency}60 electric mug warmer, 3rd pair of beige loafers...`}
+                          className="w-full px-4 py-3 rounded-2xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-sm font-medium text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300 focus:bg-white dark:focus:bg-zinc-800 transition"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                        <label
+                          htmlFor="check-item-price"
+                          className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5"
+                        >
                           Price ({state.settings.currency})
                         </label>
                         <input
+                          id="check-item-price"
                           type="number"
+                          inputMode="decimal"
                           step="0.01"
                           min="0"
                           value={itemPrice}
                           onChange={(e) => setItemPrice(e.target.value)}
                           placeholder="45.00"
-                          className="w-full px-4 py-3 rounded-2xl bg-stone-50 border border-stone-200 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:bg-white transition"
+                          className="w-full px-4 py-3 rounded-2xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300 focus:bg-white dark:focus:bg-zinc-800 transition"
                         />
                       </div>
                     </div>
 
                     {/* Category Pills */}
                     <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                      <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">
                         Category
-                      </label>
+                      </span>
                       <div className="flex flex-wrap gap-1.5">
                         {CATEGORIES.map((cat) => (
                           <button
                             key={cat}
                             type="button"
                             onClick={() => setItemCategory(cat)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
                               itemCategory === cat
-                                ? 'bg-zinc-900 text-white border-zinc-900'
-                                : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100'
+                                ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                                : 'bg-stone-50 dark:bg-zinc-800/60 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800'
                             }`}
                           >
                             {cat}
@@ -1272,19 +2027,19 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
 
                     {/* Trigger Check-in */}
                     <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                      <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">
                         Be honest — what triggered this urge?
-                      </label>
+                      </span>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         {TRIGGERS.map((t) => (
                           <button
                             key={t.id}
                             type="button"
                             onClick={() => setItemTrigger(t.id)}
-                            className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                            className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
                               itemTrigger === t.id
-                                ? 'bg-rose-50 text-rose-900 border-rose-300 ring-1 ring-rose-300'
-                                : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100'
+                                ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200 border-rose-300 dark:border-rose-700 ring-1 ring-rose-300 dark:ring-rose-700'
+                                : 'bg-stone-50 dark:bg-zinc-800/60 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800'
                             }`}
                           >
                             <span className="text-base">{t.emoji}</span>
@@ -1296,57 +2051,153 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
 
                     {/* Optional Justification */}
                     <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                      <label
+                        htmlFor="check-item-note"
+                        className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5"
+                      >
                         Your excuse (optional)
                       </label>
                       <input
+                        id="check-item-note"
                         type="text"
                         value={itemNote}
                         onChange={(e) => setItemNote(e.target.value)}
                         placeholder="e.g., It's 20% off until midnight and looks great on TikTok..."
-                        className="w-full px-4 py-2.5 rounded-2xl bg-stone-50 border border-stone-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:bg-white transition"
+                        className="w-full px-4 py-2.5 rounded-2xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs font-medium text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300 focus:bg-white dark:focus:bg-zinc-800 transition"
                       />
                     </div>
 
-                    <button
-                      type="submit"
-                      disabled={isAnalyzing}
-                      className="w-full py-3.5 px-6 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md shadow-rose-600/20 transition flex items-center justify-center gap-2 disabled:opacity-60"
-                    >
-                      <Icon name="sparkles" className="w-4 h-4" />
-                      <span>{isAnalyzing ? 'De-influencing you...' : 'Reality Check Me'}</span>
-                    </button>
+                    {/* Collapsible Extra Details: Product URL + Cost-Per-Use */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setShowExtraFields(!showExtraFields)}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition"
+                      >
+                        <Icon
+                          name="chevronDown"
+                          className={`w-3.5 h-3.5 transition-transform ${showExtraFields ? 'rotate-180' : ''}`}
+                        />
+                        <span>
+                          {showExtraFields
+                            ? 'Hide product link & cost-per-use'
+                            : 'Add product link or cost-per-use estimate (optional)'}
+                        </span>
+                      </button>
+
+                      {showExtraFields && (
+                        <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-stone-50 dark:bg-zinc-800/50 border border-stone-200 dark:border-zinc-700">
+                          <div className="sm:col-span-2">
+                            <label
+                              htmlFor="check-item-url"
+                              className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
+                            >
+                              Product URL (saved if you park it)
+                            </label>
+                            <input
+                              id="check-item-url"
+                              type="url"
+                              value={itemUrl}
+                              onChange={(e) => setItemUrl(e.target.value)}
+                              placeholder="https://store.com/product..."
+                              className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="check-item-uses"
+                              className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
+                            >
+                              Est. uses / year
+                            </label>
+                            <input
+                              id="check-item-uses"
+                              type="number"
+                              inputMode="numeric"
+                              min="1"
+                              value={itemUsesPerYear}
+                              onChange={(e) => setItemUsesPerYear(e.target.value)}
+                              placeholder="e.g. 5"
+                              className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <button
+                        type="submit"
+                        disabled={isAnalyzing}
+                        className="flex-1 py-3.5 px-6 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md shadow-rose-600/20 transition flex items-center justify-center gap-2 disabled:opacity-60"
+                      >
+                        <Icon name="sparkles" className="w-4 h-4" />
+                        <span>{isAnalyzing ? 'De-influencing you...' : 'Reality Check Me'}</span>
+                      </button>
+
+                      {isAnalyzing ? (
+                        <button
+                          type="button"
+                          onClick={handleCancelAnalysis}
+                          className="py-3.5 px-5 rounded-2xl border border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 font-bold text-xs transition"
+                        >
+                          Cancel
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => parkInCoolingList(72, true)}
+                          title="Skip the AI check and park directly for 72 hours"
+                          className="py-3.5 px-4 rounded-2xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-xs transition flex items-center justify-center gap-1.5"
+                        >
+                          <Icon name="clock" className="w-4 h-4" />
+                          <span>Quick 72h Pause</span>
+                        </button>
+                      )}
+                    </div>
                   </form>
                 </div>
 
                 {/* Reality Check Verdict Result */}
-                {verdict && (
-                  <div className="bg-white rounded-3xl border-2 border-zinc-900 shadow-lg p-5 sm:p-7 space-y-5 animate-fadeIn">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-4">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                          verdict.isOfflineFallback
-                            ? 'bg-amber-100 text-amber-900'
-                            : 'bg-emerald-100 text-emerald-900'
-                        }`}
-                      >
-                        <Icon name="sparkles" className="w-3 h-3" />
-                        {verdict.isOfflineFallback
-                          ? verdict.apiError
-                            ? 'Smart Offline Fallback (Gemini Request Failed)'
-                            : 'Smart Offline Mode (Add API Key in Settings for Live AI)'
-                          : `Live Gemini (${verdict.modelUsed || activeModel})`}
-                      </span>
-                      <span className="text-xs font-bold text-stone-500">
-                        Cost: {formatHours(hoursWorked)} of work
-                      </span>
+                {verdict && verdict.snapshot && (
+                  <div
+                    ref={verdictRef}
+                    className="bg-white dark:bg-zinc-900 rounded-3xl border-2 border-zinc-900 dark:border-zinc-300 shadow-lg p-5 sm:p-7 space-y-5 animate-fadeIn scroll-mt-24"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-4">
+                      {verdict.isOfflineFallback ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('settings')}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition"
+                        >
+                          <Icon name="sparkles" className="w-3 h-3" />
+                          <span>
+                            {verdict.apiError
+                              ? 'Smart Offline Fallback (Gemini Failed — Open Settings)'
+                              : 'Smart Offline Mode — Add Gemini Key in Settings'}
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300">
+                          <Icon name="sparkles" className="w-3 h-3" />
+                          <span>Live Gemini ({verdict.modelUsed || activeModel})</span>
+                        </span>
+                      )}
+
+                      <div className="flex items-center gap-2 text-xs font-bold text-stone-600 dark:text-zinc-400">
+                        <span>
+                          {verdict.snapshot.name} • {formatMoney(verdict.snapshot.price, verdict.snapshot.currency)} (
+                          {formatHours(verdict.snapshot.hoursWorked)})
+                        </span>
+                      </div>
                     </div>
 
                     {verdict.apiError && (
-                      <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3.5 text-xs space-y-1.5">
+                      <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-2xl p-3.5 text-xs space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 font-extrabold text-rose-900">
-                            <Icon name="alert" className="w-4 h-4 text-rose-600 shrink-0" />
+                          <div className="flex items-center gap-1.5 font-extrabold text-rose-900 dark:text-rose-200">
+                            <Icon name="alert" className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                             <span>
                               Gemini API Error
                               {verdict.apiError.status ? ` (HTTP ${verdict.apiError.status})` : ''}
@@ -1361,11 +2212,11 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                             Open Settings
                           </button>
                         </div>
-                        <p className="font-mono text-[11px] text-rose-800 break-words">
+                        <p className="font-mono text-[11px] text-rose-800 dark:text-rose-300 break-words">
                           {verdict.apiError.message}
                         </p>
                         {verdict.apiError.hint && (
-                          <p className="text-rose-900/90 leading-relaxed">
+                          <p className="text-rose-900/90 dark:text-rose-200/90 leading-relaxed">
                             {verdict.apiError.hint}
                           </p>
                         )}
@@ -1373,24 +2224,24 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                     )}
 
                     <div>
-                      <h3 className="text-xl font-extrabold text-zinc-900 leading-snug">
+                      <h3 className="text-xl font-extrabold text-zinc-900 dark:text-white leading-snug">
                         {verdict.headline}
                       </h3>
-                      <p className="mt-2.5 text-sm text-stone-700 leading-relaxed">
+                      <p className="mt-2.5 text-sm text-stone-700 dark:text-zinc-300 leading-relaxed">
                         {verdict.realityCheck}
                       </p>
                     </div>
 
                     {/* Substitutes & Owned Check */}
-                    <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80 space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800">
-                        <Icon name="box" className="w-4 h-4 text-emerald-600" />
+                    <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-stone-200/80 dark:border-zinc-700 space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
+                        <Icon name="box" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                         <span>Use What You Already Own</span>
                       </div>
-                      <ul className="space-y-1.5 text-sm text-stone-700">
+                      <ul className="space-y-1.5 text-sm text-stone-700 dark:text-zinc-300">
                         {verdict.substitutes.map((sub, idx) => (
                           <li key={idx} className="flex items-start gap-2">
-                            <span className="text-emerald-600 font-bold mt-0.5">•</span>
+                            <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">•</span>
                             <span>{sub}</span>
                           </li>
                         ))}
@@ -1398,36 +2249,48 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                     </div>
 
                     {/* Free DIY Workaround */}
-                    <div className="bg-emerald-50/70 rounded-2xl p-4 border border-emerald-200/80 space-y-1.5">
-                      <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-900">
-                        <Icon name="wrench" className="w-4 h-4 text-emerald-700" />
-                        <span>{state.settings.currency}0 DIY Workaround</span>
+                    <div className="bg-emerald-50/70 dark:bg-emerald-950/40 rounded-2xl p-4 border border-emerald-200/80 dark:border-emerald-900 space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
+                        <Icon name="wrench" className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                        <span>{verdict.snapshot.currency}0 DIY Workaround</span>
                       </div>
-                      <p className="text-sm text-emerald-950 leading-relaxed">
+                      <p className="text-sm text-emerald-950 dark:text-emerald-100 leading-relaxed">
                         {verdict.diyWorkaround}
                       </p>
                     </div>
 
                     {/* 30-Day Forecast */}
-                    <div className="text-xs text-stone-600 bg-amber-50/60 border border-amber-200/70 rounded-2xl p-3.5">
-                      <strong className="text-amber-950">30-Day Forecast: </strong>
+                    <div className="text-xs text-stone-700 dark:text-amber-100/90 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/60 rounded-2xl p-3.5">
+                      <strong className="text-amber-950 dark:text-amber-300">30-Day Forecast: </strong>
                       {verdict.thirtyDayForecast}
                     </div>
 
                     {/* Decision Action Buttons */}
                     <div className="pt-2 space-y-2.5">
-                      <div className="text-xs font-bold text-stone-500 uppercase tracking-wider">
-                        What’s your move?
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs font-bold text-stone-600 dark:text-zinc-400 uppercase tracking-wider">
+                          What’s your move?
+                        </div>
+                        {canEscalateTone && (
+                          <button
+                            type="button"
+                            onClick={handleEscalateTone}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold transition"
+                          >
+                            <Icon name="flame" className="w-3 h-3" />
+                            <span>Roast me harder</span>
+                          </button>
+                        )}
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <button
+                          type="button"
                           onClick={() => logDecision('skipped')}
                           className="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm transition flex items-center justify-center gap-1.5"
                         >
                           <Icon name="check" className="w-4 h-4" />
                           <span>
-                            I Skipped It! (+{state.settings.currency}
-                            {numericPrice.toFixed(0)})
+                            I Skipped It! (+{formatMoney(verdict.snapshot.price, verdict.snapshot.currency)})
                           </span>
                         </button>
 
@@ -1439,8 +2302,9 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                           ].map((opt) => (
                             <button
                               key={opt.hrs}
+                              type="button"
                               onClick={() => parkInCoolingList(opt.hrs)}
-                              className="flex-1 py-3 px-2 rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-xs transition"
+                              className="flex-1 py-3 px-2 rounded-2xl bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 font-bold text-xs transition"
                             >
                               {opt.label}
                             </button>
@@ -1449,8 +2313,9 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                       </div>
 
                       <button
+                        type="button"
                         onClick={() => logDecision('bought')}
-                        className="w-full py-2 text-xs font-semibold text-stone-400 hover:text-stone-600 transition"
+                        className="w-full py-2 text-xs font-semibold text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition"
                       >
                         I bought it anyway (log honestly)
                       </button>
@@ -1465,56 +2330,86 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                ============================================ */}
             {activeTab === 'cooling' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-xl font-extrabold text-zinc-900">Cooling-Off List</h2>
-                    <p className="text-xs text-stone-500">
+                    <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">Cooling-Off List</h2>
+                    <p className="text-xs text-stone-600 dark:text-zinc-400">
                       Let the dopamine fade before you spend a penny.
+                      {readyCoolingCount > 0 ? ` ${readyCoolingCount} ready to decide!` : ''}
                     </p>
                   </div>
                 </div>
 
-                {state.coolingList.length === 0 ? (
-                  <div className="bg-white rounded-3xl border border-stone-200 p-10 text-center space-y-3">
-                    <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center mx-auto">
+                {sortedCoolingList.length === 0 ? (
+                  <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-10 text-center space-y-3">
+                    <div className="w-12 h-12 rounded-2xl bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400 flex items-center justify-center mx-auto">
                       <Icon name="clock" className="w-6 h-6" />
                     </div>
-                    <h3 className="font-bold text-zinc-900">No items in cooldown</h3>
-                    <p className="text-xs text-stone-500 max-w-xs mx-auto">
-                      Next time you’re tempted to impulse buy, run a Reality Check and park it here for 24h–7d.
+                    <h3 className="font-bold text-zinc-900 dark:text-white">No items in cooldown</h3>
+                    <p className="text-xs text-stone-600 dark:text-zinc-400 max-w-xs mx-auto">
+                      Next time you’re tempted to impulse buy, run a Reality Check or use Quick 72h Pause to park it here.
                     </p>
                     <button
+                      type="button"
                       onClick={() => setActiveTab('check')}
-                      className="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold"
+                      className="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold"
                     >
                       Check an Impulse Buy
                     </button>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {state.coolingList.map((item) => {
+                    {sortedCoolingList.map((item) => {
                       const remaining = item.endsAt - now;
                       const isDone = remaining <= 0;
+                      const isExpanded = !!expandedCoolingIds[item.id];
+                      const hasSavedContext = Boolean(item.note || item.verdictSummary);
+
                       return (
                         <div
                           key={item.id}
-                          className="bg-white rounded-3xl border border-stone-200 p-5 shadow-sm space-y-4"
+                          className={`bg-white dark:bg-zinc-900 rounded-3xl border p-5 shadow-sm space-y-3.5 transition ${
+                            isDone
+                              ? 'border-emerald-400 dark:border-emerald-600 ring-1 ring-emerald-200 dark:ring-emerald-900'
+                              : 'border-stone-200 dark:border-zinc-800'
+                          }`}
                         >
                           <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <span className="inline-block px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[11px] font-semibold mb-1.5">
-                                {item.category} • {formatHours(item.hoursWorked)} work
-                              </span>
-                              <h3 className="font-extrabold text-base text-zinc-900">{item.name}</h3>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                                <span className="inline-block px-2.5 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 text-[11px] font-semibold">
+                                  {item.category} • {formatHours(item.hoursWorked)} work
+                                </span>
+                                {isDone && (
+                                  <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider">
+                                    Ready
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="font-extrabold text-base text-zinc-900 dark:text-white break-words">
+                                  {item.name}
+                                </h3>
+                                {item.url && (
+                                  <a
+                                    href={item.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white underline"
+                                  >
+                                    <span>Link</span>
+                                    <Icon name="externalLink" className="w-3 h-3" />
+                                  </a>
+                                )}
+                              </div>
                             </div>
-                            <div className="text-right">
-                              <div className="text-lg font-extrabold text-zinc-900">
-                                {state.settings.currency}
-                                {item.price.toFixed(2)}
+                            <div className="text-right shrink-0">
+                              <div className="text-lg font-extrabold text-zinc-900 dark:text-white">
+                                {formatMoney(item.price, state.settings.currency)}
                               </div>
                               <div
                                 className={`text-xs font-mono font-bold mt-0.5 ${
-                                  isDone ? 'text-emerald-600' : 'text-rose-600'
+                                  isDone ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                                 }`}
                               >
                                 {formatCountdown(remaining)}
@@ -1522,25 +2417,88 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                             </div>
                           </div>
 
+                          {/* Saved Excuse & Verdict Context */}
+                          {hasSavedContext && (
+                            <div className="bg-stone-50 dark:bg-zinc-800/60 border border-stone-200/80 dark:border-zinc-700/80 rounded-2xl p-3 text-xs space-y-2">
+                              {item.note && (
+                                <p className="text-stone-700 dark:text-zinc-300">
+                                  <strong className="text-zinc-900 dark:text-white">Original excuse: </strong>“{item.note}”
+                                </p>
+                              )}
+                              {item.verdictSummary && (
+                                <>
+                                  <p className="font-semibold text-zinc-800 dark:text-zinc-200">
+                                    {item.verdictSummary.headline}
+                                  </p>
+                                  {isExpanded && (
+                                    <div className="space-y-1.5 pt-1 text-stone-700 dark:text-zinc-300 border-t border-stone-200 dark:border-zinc-700">
+                                      {item.verdictSummary.realityCheck && <p>{item.verdictSummary.realityCheck}</p>}
+                                      {item.verdictSummary.diyWorkaround && (
+                                        <p className="text-emerald-800 dark:text-emerald-300">
+                                          <strong>DIY: </strong>
+                                          {item.verdictSummary.diyWorkaround}
+                                        </p>
+                                      )}
+                                    </div>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedCoolingIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                                    }
+                                    className="text-[11px] font-bold text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white underline"
+                                  >
+                                    {isExpanded ? 'Hide reality check' : 'Re-read saved reality check'}
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
+
                           <div className="flex flex-wrap gap-2 pt-1">
                             <button
+                              type="button"
                               onClick={() => logDecision('skipped', item)}
-                              className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5"
+                              className="flex-1 min-w-[170px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5"
                             >
                               <Icon name="check" className="w-3.5 h-3.5" />
                               <span>Urge Gone — Mark Skipped!</span>
                             </button>
                             <button
+                              type="button"
                               onClick={() => extendCoolingItem(item.id, 24)}
-                              className="py-2.5 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-zinc-800 text-xs font-bold transition"
+                              className="py-2.5 px-3 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition"
                             >
                               +24h
                             </button>
                             <button
+                              type="button"
+                              onClick={() => {
+                                downloadCoolingReminderIcs(item, state.settings.currency);
+                                showToast('Calendar reminder (.ics) downloaded!', 'emerald');
+                              }}
+                              title="Download a .ics calendar reminder for when this timer ends"
+                              aria-label={`Download calendar reminder for ${item.name}`}
+                              className="py-2.5 px-3 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition flex items-center gap-1"
+                            >
+                              <Icon name="calendar" className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Remind</span>
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => logDecision('bought', item)}
-                              className="py-2.5 px-3 rounded-xl border border-stone-200 text-stone-500 hover:text-zinc-800 text-xs font-semibold transition"
+                              className="py-2.5 px-3 rounded-xl border border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-xs font-semibold transition"
                             >
                               Bought
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => discardCoolingItem(item)}
+                              title="Discard without logging to Stats"
+                              aria-label={`Discard ${item.name} without logging`}
+                              className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition"
+                            >
+                              <Icon name="trash" className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
@@ -1557,10 +2515,10 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
             {activeTab === 'owned' && (
               <div className="space-y-6">
                 {/* Add Custom Item */}
-                <div className="bg-white rounded-3xl border border-stone-200 p-5 shadow-sm space-y-4">
+                <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 shadow-sm space-y-4">
                   <div>
-                    <h2 className="text-xl font-extrabold text-zinc-900">What I Already Own</h2>
-                    <p className="text-xs text-stone-500">
+                    <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">What I Already Own</h2>
+                    <p className="text-xs text-stone-600 dark:text-zinc-400">
                       Build your personal inventory so the reality check can call out duplicates you already have.
                     </p>
                   </div>
@@ -1573,17 +2531,25 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                     }}
                     className="flex flex-col sm:flex-row gap-2"
                   >
+                    <label htmlFor="owned-add-name" className="sr-only">
+                      Item you already own
+                    </label>
                     <input
+                      id="owned-add-name"
                       type="text"
                       value={newOwnedName}
                       onChange={(e) => setNewOwnedName(e.target.value)}
                       placeholder="Add something you own (e.g., Moka pot, Yoga mat)..."
-                      className="flex-1 px-4 py-2.5 rounded-xl bg-stone-50 border border-stone-200 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
+                      className="flex-1 px-4 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
                     />
+                    <label htmlFor="owned-add-category" className="sr-only">
+                      Category
+                    </label>
                     <select
+                      id="owned-add-category"
                       value={newOwnedCategory}
                       onChange={(e) => setNewOwnedCategory(e.target.value)}
-                      className="px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-bold text-zinc-800"
+                      className="px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-800 dark:text-zinc-200"
                     >
                       {CATEGORIES.map((c) => (
                         <option key={c} value={c}>
@@ -1593,7 +2559,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                     </select>
                     <button
                       type="submit"
-                      className="px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-extrabold hover:bg-zinc-800 transition flex items-center justify-center gap-1"
+                      className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-extrabold hover:bg-zinc-800 dark:hover:bg-white transition flex items-center justify-center gap-1"
                     >
                       <Icon name="plus" className="w-4 h-4" />
                       <span>Add</span>
@@ -1601,12 +2567,86 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                   </form>
                 </div>
 
+                {/* Current Inventory List (Promoted above Quick-Add so your own items are front and center) */}
+                <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">
+                      Your Saved Inventory ({state.inventory.length})
+                    </h3>
+                    <div className="relative">
+                      <Icon
+                        name="search"
+                        className="w-3.5 h-3.5 text-stone-500 dark:text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"
+                      />
+                      <label htmlFor="owned-search" className="sr-only">
+                        Search your inventory
+                      </label>
+                      <input
+                        id="owned-search"
+                        type="text"
+                        value={ownedSearch}
+                        onChange={(e) => setOwnedSearch(e.target.value)}
+                        placeholder="Search your stuff..."
+                        className="w-full sm:w-52 pl-8 pr-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Inventory Category Filter */}
+                  {state.inventory.length > 0 && (
+                    <div className="flex gap-1.5 overflow-x-auto pb-1">
+                      {['All', ...CATEGORIES.filter((c) => state.inventory.some((i) => i.category === c))].map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setOwnedCategoryFilter(cat)}
+                          className={`whitespace-nowrap px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                            ownedCategoryFilter === cat
+                              ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                              : 'bg-stone-50 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400 border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-700'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {filteredInventory.length === 0 ? (
+                    <p className="text-xs text-stone-600 dark:text-zinc-400 py-4 text-center">
+                      No matching items found. Add an item above or open Quick-Add below!
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-stone-100 dark:divide-zinc-800">
+                      {filteredInventory.map((item) => (
+                        <div key={item.id} className="py-2.5 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
+                              {item.name}
+                            </div>
+                            <div className="text-[11px] text-stone-600 dark:text-zinc-400">{item.category}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeInventoryItem(item)}
+                            className="p-2 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition"
+                            title="Remove item (can undo)"
+                            aria-label={`Remove ${item.name}`}
+                          >
+                            <Icon name="trash" className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 {/* Smart "Likely Also Own" Dynamic Suggestions */}
                 {smartOwnedSuggestions.length > 0 && (
-                  <div className="bg-amber-50/80 rounded-3xl border border-amber-200/90 p-5 space-y-3">
+                  <div className="bg-amber-50/80 dark:bg-amber-950/30 rounded-3xl border border-amber-200/90 dark:border-amber-900/70 p-5 space-y-3">
                     <div className="flex items-center gap-2">
-                      <Icon name="lightbulb" className="w-4 h-4 text-amber-700" />
-                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-950">
+                      <Icon name="lightbulb" className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-950 dark:text-amber-200">
                         Likely Also Own (Based on your inventory)
                       </h3>
                     </div>
@@ -1614,16 +2654,17 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                       {smartOwnedSuggestions.map((sug) => (
                         <button
                           key={sug.name}
+                          type="button"
                           onClick={() => addInventoryItem(sug.name, sug.category)}
-                          className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-white border border-amber-200/80 hover:border-amber-400 text-left transition group"
+                          className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-amber-200/80 dark:border-amber-900/60 hover:border-amber-400 text-left transition group"
                         >
                           <div>
-                            <div className="text-xs font-bold text-zinc-900 group-hover:text-amber-950">
+                            <div className="text-xs font-bold text-zinc-900 dark:text-white group-hover:text-amber-950 dark:group-hover:text-amber-200">
                               + {sug.name}
                             </div>
-                            <div className="text-[11px] text-stone-500">{sug.reason}</div>
+                            <div className="text-[11px] text-stone-600 dark:text-zinc-400">{sug.reason}</div>
                           </div>
-                          <span className="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-bold">
+                          <span className="shrink-0 px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 text-[10px] font-bold">
                             Quick Add
                           </span>
                         </button>
@@ -1632,101 +2673,71 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                   </div>
                 )}
 
-                {/* Categorized Quick-Add Starter Packs */}
-                <div className="bg-white rounded-3xl border border-stone-200 p-5 space-y-3.5">
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-stone-500">
-                    Quick-Add Common Essentials
-                  </div>
-
-                  {/* Category Filter Tabs */}
-                  <div className="flex gap-1.5 overflow-x-auto pb-1">
-                    {['All', ...Object.keys(QUICK_ADD_PACKS)].map((cat) => {
-                      const count =
-                        cat === 'All'
-                          ? Object.values(QUICK_ADD_PACKS).flat().length
-                          : QUICK_ADD_PACKS[cat].length;
-                      return (
-                        <button
-                          key={cat}
-                          onClick={() => setQuickAddCategory(cat)}
-                          className={`whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                            quickAddCategory === cat
-                              ? 'bg-zinc-900 text-white border-zinc-900'
-                              : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100'
-                          }`}
-                        >
-                          {cat} ({count})
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Starter Chips */}
-                  <div className="flex flex-wrap gap-2">
-                    {visibleQuickAddChips.map((chip) => (
-                      <button
-                        key={chip.name}
-                        disabled={chip.alreadyOwned}
-                        onClick={() => addInventoryItem(chip.name, chip.category)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1 ${
-                          chip.alreadyOwned
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default'
-                            : 'bg-stone-50 text-zinc-800 border-stone-200 hover:bg-zinc-900 hover:text-white hover:border-zinc-900'
-                        }`}
-                      >
-                        <Icon name={chip.alreadyOwned ? 'check' : 'plus'} className="w-3 h-3" />
-                        <span>{chip.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Current Inventory List */}
-                <div className="bg-white rounded-3xl border border-stone-200 p-5 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <h3 className="text-sm font-extrabold text-zinc-900">
-                      Your Saved Inventory ({state.inventory.length})
-                    </h3>
-                    <div className="relative">
-                      <Icon
-                        name="search"
-                        className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2"
-                      />
-                      <input
-                        type="text"
-                        value={ownedSearch}
-                        onChange={(e) => setOwnedSearch(e.target.value)}
-                        placeholder="Search your stuff..."
-                        className="pl-8 pr-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs focus:outline-none focus:ring-2 focus:ring-zinc-900"
-                      />
+                {/* Collapsible Categorized Quick-Add Starter Packs */}
+                <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-3.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickAdd(!showQuickAdd)}
+                    className="w-full flex items-center justify-between gap-2 text-left"
+                  >
+                    <div>
+                      <div className="text-xs font-extrabold uppercase tracking-wider text-stone-600 dark:text-zinc-400">
+                        Quick-Add Common Essentials
+                      </div>
+                      <p className="text-[11px] text-stone-500 dark:text-zinc-500 mt-0.5">
+                        Tap common items you already own to populate your list fast.
+                      </p>
                     </div>
-                  </div>
+                    <Icon
+                      name="chevronDown"
+                      className={`w-4 h-4 text-stone-500 transition-transform ${showQuickAdd ? 'rotate-180' : ''}`}
+                    />
+                  </button>
 
-                  {filteredInventory.length === 0 ? (
-                    <p className="text-xs text-stone-500 py-4 text-center">
-                      No matching items found. Tap a quick-add chip above!
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-stone-100">
-                      {filteredInventory.map((item) => (
-                        <div
-                          key={item.id}
-                          className="py-2.5 flex items-center justify-between gap-2"
-                        >
-                          <div>
-                            <div className="text-sm font-semibold text-zinc-900">{item.name}</div>
-                            <div className="text-[11px] text-stone-400">{item.category}</div>
-                          </div>
+                  {showQuickAdd && (
+                    <>
+                      <div className="flex gap-1.5 overflow-x-auto pb-1">
+                        {['All', ...Object.keys(QUICK_ADD_PACKS)].map((cat) => {
+                          const count =
+                            cat === 'All'
+                              ? Object.values(QUICK_ADD_PACKS).flat().length
+                              : QUICK_ADD_PACKS[cat].length;
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => setQuickAddCategory(cat)}
+                              className={`whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                                quickAddCategory === cat
+                                  ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                                  : 'bg-stone-50 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-700'
+                              }`}
+                            >
+                              {cat} ({count})
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {visibleQuickAddChips.map((chip) => (
                           <button
-                            onClick={() => removeInventoryItem(item.id)}
-                            className="p-2 text-stone-400 hover:text-rose-600 rounded-lg transition"
-                            title="Remove item"
+                            key={chip.name}
+                            type="button"
+                            disabled={chip.alreadyOwned}
+                            onClick={() => addInventoryItem(chip.name, chip.category)}
+                            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1 ${
+                              chip.alreadyOwned
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 cursor-default'
+                                : 'bg-stone-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700 hover:bg-zinc-900 dark:hover:bg-zinc-100 hover:text-white dark:hover:text-zinc-900 hover:border-zinc-900 dark:hover:border-zinc-100'
+                            }`}
                           >
-                            <Icon name="trash" className="w-4 h-4" />
+                            <Icon name={chip.alreadyOwned ? 'check' : 'plus'} className="w-3 h-3" />
+                            <span>{chip.name}</span>
                           </button>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
@@ -1737,6 +2748,55 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                ============================================ */}
             {activeTab === 'stats' && (
               <div className="space-y-6">
+                {/* Timeframe Filter */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">Saved &amp; Stats</h2>
+                  <div className="inline-flex bg-stone-200/70 dark:bg-zinc-900 p-1 rounded-xl border border-transparent dark:border-zinc-800">
+                    {[
+                      { id: '7d', label: '7 Days' },
+                      { id: '30d', label: '30 Days' },
+                      { id: 'all', label: 'All Time' }
+                    ].map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setStatsRange(r.id)}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+                          statsRange === r.id
+                            ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                            : 'text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Savings Goal Progress Card */}
+                {goalName && goalTarget > 0 && (
+                  <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-emerald-200 dark:border-emerald-900 p-5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Icon name="target" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        <span className="text-sm font-extrabold text-zinc-900 dark:text-white">
+                          Goal: {goalName}
+                        </span>
+                      </div>
+                      <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400">
+                        {formatMoney(allTimeSaved, state.settings.currency)} / {formatMoney(goalTarget, state.settings.currency)} (
+                        {Math.min(100, Math.round((allTimeSaved / goalTarget) * 100))}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-3 bg-stone-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-600 rounded-full transition-all"
+                        style={{ width: `${Math.min(100, (allTimeSaved / goalTarget) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {/* KPI Cards */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="bg-emerald-600 text-white rounded-3xl p-4 shadow-sm">
@@ -1744,67 +2804,84 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                       Money Saved
                     </div>
                     <div className="text-2xl font-extrabold mt-1">
-                      {state.settings.currency}
-                      {stats.totalSaved.toFixed(0)}
+                      {formatMoney(stats.totalSaved, state.settings.currency)}
+                    </div>
+                    <div className="text-[11px] text-emerald-100 mt-0.5">
+                      {stats.defeatedCount} skipped
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-3xl border border-stone-200 p-4">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                  <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-4">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-stone-600 dark:text-zinc-400">
+                      Spent Anyway
+                    </div>
+                    <div className="text-2xl font-extrabold text-zinc-900 dark:text-white mt-1">
+                      {formatMoney(stats.totalSpent, state.settings.currency)}
+                    </div>
+                    <div className="text-[11px] text-stone-600 dark:text-zinc-400 mt-0.5">
+                      {stats.boughtCount} bought
+                    </div>
+                  </div>
+
+                  <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-4">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-stone-600 dark:text-zinc-400">
                       Life Reclaimed
                     </div>
-                    <div className="text-2xl font-extrabold text-zinc-900 mt-1">
+                    <div className="text-2xl font-extrabold text-zinc-900 dark:text-white mt-1">
                       {stats.hoursSaved.toFixed(1)}h
                     </div>
-                  </div>
-
-                  <div className="bg-white rounded-3xl border border-stone-200 p-4">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                      Impulses Beaten
-                    </div>
-                    <div className="text-2xl font-extrabold text-zinc-900 mt-1">
-                      {stats.defeatedCount}
+                    <div className="text-[11px] text-stone-600 dark:text-zinc-400 mt-0.5">
+                      hours not worked
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-3xl border border-stone-200 p-4">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                  <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-4">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-stone-600 dark:text-zinc-400">
                       Win Rate
                     </div>
-                    <div className="text-2xl font-extrabold text-zinc-900 mt-1">
-                      {stats.winRate}%
+                    <div className="text-2xl font-extrabold text-zinc-900 dark:text-white mt-1">
+                      {stats.winRate === null ? '—' : `${stats.winRate}%`}
+                    </div>
+                    <div className="text-[11px] text-stone-600 dark:text-zinc-400 mt-0.5">
+                      {stats.totalDecisions} decision{stats.totalDecisions === 1 ? '' : 's'}
                     </div>
                   </div>
                 </div>
 
                 {/* Trigger Breakdown */}
-                <div className="bg-white rounded-3xl border border-stone-200 p-5 space-y-4">
-                  <h3 className="text-sm font-extrabold text-zinc-900">
+                <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-4">
+                  <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">
                     What Triggers Your Spending Most?
                   </h3>
-                  {state.history.length === 0 ? (
-                    <p className="text-xs text-stone-500">
+                  {filteredHistory.length === 0 ? (
+                    <p className="text-xs text-stone-600 dark:text-zinc-400">
                       Complete your first Reality Check decision to see your trigger patterns here.
                     </p>
                   ) : (
                     <div className="space-y-3">
                       {stats.byTrigger.map((t) => {
                         const pct =
-                          state.history.length > 0
-                            ? Math.round((t.count / state.history.length) * 100)
+                          filteredHistory.length > 0
+                            ? Math.round((t.count / filteredHistory.length) * 100)
                             : 0;
                         return (
                           <div key={t.id} className="space-y-1">
-                            <div className="flex justify-between text-xs font-semibold">
-                              <span>
+                            <div className="flex flex-wrap justify-between gap-1 text-xs font-semibold">
+                              <span className="text-zinc-900 dark:text-zinc-100">
                                 {t.emoji} {t.label} ({t.count})
                               </span>
-                              <span className="text-emerald-700 font-bold">
-                                Saved {state.settings.currency}
-                                {t.savedAmt.toFixed(0)}
+                              <span className="flex items-center gap-2">
+                                <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                                  Saved {formatMoney(t.savedAmt, state.settings.currency)}
+                                </span>
+                                {t.spentAmt > 0 && (
+                                  <span className="text-rose-700 dark:text-rose-400 font-bold">
+                                    • Spent {formatMoney(t.spentAmt, state.settings.currency)}
+                                  </span>
+                                )}
                               </span>
                             </div>
-                            <div className="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden">
+                            <div className="w-full h-2.5 bg-stone-100 dark:bg-zinc-800 rounded-full overflow-hidden">
                               <div
                                 className="h-full bg-rose-500 rounded-full transition-all"
                                 style={{ width: `${pct}%` }}
@@ -1818,35 +2895,41 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                 </div>
 
                 {/* Recent History */}
-                <div className="bg-white rounded-3xl border border-stone-200 p-5 space-y-3">
-                  <h3 className="text-sm font-extrabold text-zinc-900">Decision Log</h3>
-                  {state.history.length === 0 ? (
-                    <p className="text-xs text-stone-500">No decisions logged yet.</p>
+                <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-3">
+                  <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">Decision Log</h3>
+                  {filteredHistory.length === 0 ? (
+                    <p className="text-xs text-stone-600 dark:text-zinc-400">No decisions logged in this timeframe.</p>
                   ) : (
-                    <div className="divide-y divide-stone-100">
-                      {state.history.map((h) => (
-                        <div
-                          key={h.id}
-                          className="py-3 flex items-center justify-between gap-2 text-sm"
-                        >
-                          <div>
-                            <div className="font-bold text-zinc-900">{h.name}</div>
-                            <div className="text-[11px] text-stone-500">
+                    <div className="divide-y divide-stone-100 dark:divide-zinc-800">
+                      {filteredHistory.map((h) => (
+                        <div key={h.id} className="py-3 flex items-center justify-between gap-2 text-sm">
+                          <div className="min-w-0">
+                            <div className="font-bold text-zinc-900 dark:text-white truncate">{h.name}</div>
+                            <div className="text-[11px] text-stone-600 dark:text-zinc-400">
                               {h.category} • {new Date(h.resolvedAt).toLocaleDateString()}
                             </div>
                           </div>
-                          <div className="text-right">
+                          <div className="flex items-center gap-2 shrink-0">
                             <span
                               className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                                 h.outcome === 'skipped'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-stone-100 text-stone-600'
+                                  ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
+                                  : 'bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300'
                               }`}
                             >
                               {h.outcome === 'skipped'
-                                ? `Saved ${state.settings.currency}${h.price.toFixed(2)}`
-                                : `Bought (${state.settings.currency}${h.price.toFixed(2)})`}
+                                ? `Saved ${formatMoney(h.price, state.settings.currency)}`
+                                : `Bought (${formatMoney(h.price, state.settings.currency)})`}
                             </span>
+                            <button
+                              type="button"
+                              onClick={() => deleteHistoryItem(h)}
+                              title="Delete entry (can undo)"
+                              aria-label={`Delete ${h.name} from decision log`}
+                              className="p-1.5 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition"
+                            >
+                              <Icon name="trash" className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -1862,22 +2945,22 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
             {activeTab === 'settings' && (
               <div className="space-y-6">
                 {/* Gemini API Key (Bring Your Own Key) */}
-                <div className="bg-white rounded-3xl border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
+                <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 sm:p-6 shadow-sm space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
-                        <Icon name="key" className="w-4 h-4 text-rose-600" />
-                        <h2 className="text-base font-extrabold text-zinc-900">
+                        <Icon name="key" className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                        <h2 className="text-base font-extrabold text-zinc-900 dark:text-white">
                           Gemini AI Key (Stored Privately in Browser)
                         </h2>
                       </div>
-                      <p className="text-xs text-stone-500 mt-1 leading-relaxed">
+                      <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1 leading-relaxed">
                         Paste your free API key from{' '}
                         <a
                           href="https://aistudio.google.com/apikey"
                           target="_blank"
                           rel="noreferrer"
-                          className="underline font-semibold text-zinc-900"
+                          className="underline font-semibold text-zinc-900 dark:text-white"
                         >
                           aistudio.google.com/apikey
                         </a>
@@ -1887,8 +2970,8 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                     <span
                       className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold ${
                         state.apiKey
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-amber-100 text-amber-900'
+                          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300'
                       }`}
                     >
                       {state.apiKey ? 'Key Active' : 'Offline Mode'}
@@ -1897,33 +2980,40 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
 
                   <div className="flex flex-col sm:flex-row gap-2">
                     <div className="relative flex-1">
+                      <label htmlFor="settings-api-key" className="sr-only">
+                        Gemini API Key
+                      </label>
                       <input
+                        id="settings-api-key"
                         type={showApiKey ? 'text' : 'password'}
                         value={apiKeyDraft}
                         onChange={(e) => setApiKeyDraft(e.target.value)}
                         placeholder="AIzaSy..."
-                        className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-zinc-900"
+                        className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
                       />
                       <button
                         type="button"
                         onClick={() => setShowApiKey(!showApiKey)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-zinc-900"
+                        aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                       >
                         <Icon name={showApiKey ? 'eyeOff' : 'eye'} className="w-4 h-4" />
                       </button>
                     </div>
                     <button
+                      type="button"
                       onClick={() => {
                         setState((prev) => ({ ...prev, apiKey: apiKeyDraft.trim() }));
                         setApiTestResult(null);
                         showToast('API key saved locally in browser!', 'emerald');
                       }}
-                      className="px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 transition"
+                      className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition"
                     >
                       Save Key
                     </button>
                     {state.apiKey && (
                       <button
+                        type="button"
                         onClick={() => {
                           setApiKeyDraft('');
                           setState((prev) => ({ ...prev, apiKey: '' }));
@@ -1931,7 +3021,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                           setApiTestResult(null);
                           showToast('API key cleared.', 'dark');
                         }}
-                        className="px-3 py-2.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600 hover:bg-stone-100 transition"
+                        className="px-3 py-2.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 transition"
                       >
                         Clear
                       </button>
@@ -1939,14 +3029,17 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                   </div>
 
                   {/* Gemini Model Selector & Diagnostics */}
-                  <div className="pt-3 border-t border-stone-100 space-y-3">
+                  <div className="pt-3 border-t border-stone-100 dark:border-zinc-800 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <label className="block text-xs font-bold text-stone-700">
+                        <label
+                          htmlFor="settings-model-select"
+                          className="block text-xs font-bold text-stone-700 dark:text-zinc-300"
+                        >
                           Gemini Model
                         </label>
-                        <p className="text-[11px] text-stone-500">
-                          Default: <code>{DEFAULT_GEMINI_MODEL}</code>. Pick a model below or enter any custom model ID.
+                        <p className="text-[11px] text-stone-600 dark:text-zinc-400">
+                          Default: <code>{DEFAULT_GEMINI_MODEL}</code> (thinking: low). Pick a model below or enter any custom ID.
                         </p>
                       </div>
                       <button
@@ -1955,7 +3048,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                           setIsCustomModelMode(!isCustomModelMode);
                           setCustomModelInput(activeModel);
                         }}
-                        className="text-[11px] font-bold text-zinc-700 hover:text-zinc-900 underline"
+                        className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white underline"
                       >
                         {isCustomModelMode ? 'Use dropdown' : 'Enter custom model ID'}
                       </button>
@@ -1964,11 +3057,12 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                     {isCustomModelMode ? (
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input
+                          id="settings-model-select"
                           type="text"
                           value={customModelInput}
                           onChange={(e) => setCustomModelInput(e.target.value)}
                           placeholder="e.g. gemini-4-hydrogen"
-                          className="flex-1 px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-zinc-900"
+                          className="flex-1 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
                         />
                         <button
                           type="button"
@@ -1986,13 +3080,14 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                             setIsCustomModelMode(false);
                             showToast(`Model set to ${cleaned}`, 'emerald');
                           }}
-                          className="px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 transition"
+                          className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition"
                         >
                           Use Model
                         </button>
                       </div>
                     ) : (
                       <select
+                        id="settings-model-select"
                         value={activeModel}
                         onChange={(e) => {
                           const nextModel = e.target.value;
@@ -2003,7 +3098,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                           setApiTestResult(null);
                           showToast(`Model set to ${nextModel}`, 'emerald');
                         }}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-zinc-800 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
                       >
                         {modelOptions.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -2028,7 +3123,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                         type="button"
                         disabled={isDetectingModels}
                         onClick={handleDetectModels}
-                        className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-60 text-zinc-900 text-xs font-bold transition flex items-center gap-1.5"
+                        className="px-3.5 py-2 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 disabled:opacity-60 text-zinc-900 dark:text-zinc-200 text-xs font-bold transition flex items-center gap-1.5"
                       >
                         <Icon name="refresh" className="w-3.5 h-3.5" />
                         <span>{isDetectingModels ? 'Loading Models...' : 'Detect Available Models'}</span>
@@ -2039,15 +3134,15 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                       <div
                         className={`rounded-2xl p-3.5 text-xs space-y-1 border ${
                           apiTestResult.ok
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                            : 'bg-rose-50 border-rose-200 text-rose-950'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-950 dark:text-emerald-100'
+                            : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-950 dark:text-rose-100'
                         }`}
                       >
                         <div className="flex items-center gap-1.5 font-extrabold">
                           <Icon
                             name={apiTestResult.ok ? 'check' : 'alert'}
                             className={`w-4 h-4 shrink-0 ${
-                              apiTestResult.ok ? 'text-emerald-600' : 'text-rose-600'
+                              apiTestResult.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                             }`}
                           />
                           <span>
@@ -2058,30 +3153,37 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                                 }`}
                           </span>
                         </div>
-                        <p className={apiTestResult.ok ? 'text-emerald-900' : 'font-mono text-[11px] text-rose-800 break-words'}>
+                        <p
+                          className={
+                            apiTestResult.ok
+                              ? 'text-emerald-900 dark:text-emerald-200'
+                              : 'font-mono text-[11px] text-rose-800 dark:text-rose-300 break-words'
+                          }
+                        >
                           {apiTestResult.message}
                         </p>
                         {apiTestResult.hint && (
-                          <p className="text-rose-900/90 leading-relaxed">{apiTestResult.hint}</p>
+                          <p className="text-rose-900/90 dark:text-rose-200/90 leading-relaxed">{apiTestResult.hint}</p>
                         )}
                       </div>
                     )}
                   </div>
                 </div>
 
-                {/* Personal Preferences */}
-                <div className="bg-white rounded-3xl border border-stone-200 p-5 sm:p-6 space-y-4">
-                  <h3 className="text-base font-extrabold text-zinc-900">Preferences</h3>
+                {/* Personal Preferences & Savings Goal */}
+                <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 sm:p-6 space-y-5">
+                  <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">Preferences</h3>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                      <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">
                         Currency
-                      </label>
+                      </span>
                       <div className="grid grid-cols-3 gap-2">
                         {['£', '$', '€'].map((sym) => (
                           <button
                             key={sym}
+                            type="button"
                             onClick={() =>
                               setState((prev) => ({
                                 ...prev,
@@ -2090,8 +3192,8 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                             }
                             className={`py-2 rounded-xl text-sm font-extrabold border transition ${
                               state.settings.currency === sym
-                                ? 'bg-zinc-900 text-white border-zinc-900'
-                                : 'bg-stone-50 text-zinc-700 border-stone-200'
+                                ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                                : 'bg-stone-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700'
                             }`}
                           >
                             {sym}
@@ -2101,84 +3203,202 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                      <label
+                        htmlFor="settings-hourly-wage"
+                        className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5"
+                      >
                         Hourly Wage (After Tax)
                       </label>
                       <input
+                        id="settings-hourly-wage"
                         type="number"
+                        inputMode="decimal"
                         min="1"
                         step="0.5"
-                        value={state.settings.hourlyWage}
-                        onChange={(e) =>
-                          setState((prev) => ({
-                            ...prev,
-                            settings: {
-                              ...prev.settings,
-                              hourlyWage: parseFloat(e.target.value) || 1
-                            }
-                          }))
-                        }
-                        className="w-full px-3.5 py-2 rounded-xl bg-stone-50 border border-stone-200 text-sm font-bold"
+                        value={hourlyWageDraft}
+                        onChange={(e) => {
+                          setHourlyWageDraft(e.target.value);
+                          const parsed = parseFloat(e.target.value);
+                          if (Number.isFinite(parsed) && parsed >= 1) {
+                            setState((prev) => ({
+                              ...prev,
+                              settings: { ...prev.settings, hourlyWage: parsed }
+                            }));
+                          }
+                        }}
+                        onBlur={commitHourlyWage}
+                        className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
                       />
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1.5">
-                      De-Influencer Tone
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      {[
-                        { id: 'gentle', label: 'Gentle Nudge', desc: 'Calm & supportive' },
-                        { id: 'playful', label: 'Playfully Blunt', desc: 'Witty best-friend roast' },
-                        { id: 'savage', label: 'Full Roast', desc: 'Zero sugarcoating' }
-                      ].map((t) => (
-                        <button
-                          key={t.id}
-                          onClick={() =>
+                  {/* Savings Goal */}
+                  <div className="pt-4 border-t border-stone-100 dark:border-zinc-800 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Icon name="target" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <div>
+                        <div className="text-xs font-bold text-stone-800 dark:text-zinc-200">
+                          Savings Goal (Optional)
+                        </div>
+                        <p className="text-[11px] text-stone-600 dark:text-zinc-400">
+                          Shows what percentage of your goal an impulse purchase would steal.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2">
+                        <label
+                          htmlFor="settings-goal-name"
+                          className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
+                        >
+                          Goal Name
+                        </label>
+                        <input
+                          id="settings-goal-name"
+                          type="text"
+                          value={state.settings.goalName || ''}
+                          onChange={(e) =>
                             setState((prev) => ({
                               ...prev,
-                              settings: { ...prev.settings, bluntness: t.id }
+                              settings: { ...prev.settings, goalName: e.target.value }
                             }))
                           }
-                          className={`p-3 rounded-2xl border text-left transition ${
-                            state.settings.bluntness === t.id
-                              ? 'bg-zinc-900 text-white border-zinc-900'
-                              : 'bg-stone-50 text-zinc-800 border-stone-200'
-                          }`}
+                          placeholder="e.g., Japan Trip, Emergency Fund..."
+                          className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-medium text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="settings-goal-target"
+                          className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
                         >
-                          <div className="text-xs font-extrabold">{t.label}</div>
-                          <div
-                            className={`text-[11px] mt-0.5 ${
-                              state.settings.bluntness === t.id ? 'text-stone-300' : 'text-stone-500'
+                          Target ({state.settings.currency})
+                        </label>
+                        <input
+                          id="settings-goal-target"
+                          type="number"
+                          inputMode="decimal"
+                          min="0"
+                          value={goalTargetDraft}
+                          onChange={(e) => {
+                            setGoalTargetDraft(e.target.value);
+                            const parsed = parseFloat(e.target.value);
+                            setState((prev) => ({
+                              ...prev,
+                              settings: {
+                                ...prev.settings,
+                                goalTarget: Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+                              }
+                            }));
+                          }}
+                          onBlur={commitGoalTarget}
+                          placeholder="1500"
+                          className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Tone & Appearance */}
+                  <div className="pt-4 border-t border-stone-100 dark:border-zinc-800 space-y-4">
+                    <div>
+                      <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">
+                        De-Influencer Tone
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {[
+                          { id: 'gentle', label: 'Gentle Nudge', desc: 'Calm & supportive' },
+                          { id: 'playful', label: 'Playfully Blunt', desc: 'Witty best-friend roast' },
+                          { id: 'savage', label: 'Full Roast', desc: 'Zero sugarcoating' }
+                        ].map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() =>
+                              setState((prev) => ({
+                                ...prev,
+                                settings: { ...prev.settings, bluntness: t.id }
+                              }))
+                            }
+                            className={`p-3 rounded-2xl border text-left transition ${
+                              state.settings.bluntness === t.id
+                                ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                                : 'bg-stone-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700'
                             }`}
                           >
-                            {t.desc}
-                          </div>
-                        </button>
-                      ))}
+                            <div className="text-xs font-extrabold">{t.label}</div>
+                            <div
+                              className={`text-[11px] mt-0.5 ${
+                                state.settings.bluntness === t.id
+                                  ? 'text-stone-300 dark:text-zinc-600'
+                                  : 'text-stone-600 dark:text-zinc-400'
+                              }`}
+                            >
+                              {t.desc}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">
+                        Appearance
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { id: 'light', label: 'Light' },
+                          { id: 'dark', label: 'Dark' },
+                          { id: 'system', label: 'System' }
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              setState((prev) => ({
+                                ...prev,
+                                settings: { ...prev.settings, theme: opt.id }
+                              }))
+                            }
+                            className={`py-2 rounded-xl text-xs font-bold border transition ${
+                              (state.settings.theme || 'light') === opt.id
+                                ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                                : 'bg-stone-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Export / Import Backup */}
-                <div className="bg-white rounded-3xl border border-stone-200 p-5 sm:p-6 space-y-3">
-                  <h3 className="text-base font-extrabold text-zinc-900">Backup & Portability</h3>
-                  <p className="text-xs text-stone-500">
-                    Your data automatically saves to this browser. Export a JSON backup anytime to move your inventory and stats to another device.
-                  </p>
-                  <div className="flex flex-wrap gap-2.5 pt-1">
+                {/* Export / Import Backup & Reset */}
+                <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 sm:p-6 space-y-4">
+                  <div>
+                    <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">
+                      Backup, Portability &amp; Data
+                    </h3>
+                    <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5">
+                      Your data automatically saves to this browser. Export a JSON backup anytime (API keys are excluded).
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2.5">
                     <button
+                      type="button"
                       onClick={handleExportBackup}
-                      className="px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 transition flex items-center gap-1.5"
+                      className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition flex items-center gap-1.5"
                     >
                       <Icon name="download" className="w-4 h-4" />
                       <span>Export Backup (.json)</span>
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-zinc-900 text-xs font-bold transition flex items-center gap-1.5"
+                      className="px-4 py-2.5 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 text-zinc-900 dark:text-zinc-100 text-xs font-bold transition flex items-center gap-1.5"
                     >
                       <Icon name="upload" className="w-4 h-4" />
                       <span>Import Backup</span>
@@ -2187,9 +3407,79 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
                       ref={fileInputRef}
                       type="file"
                       accept=".json,application/json"
-                      onChange={handleImportBackup}
+                      onChange={handleImportFileSelected}
                       className="hidden"
                     />
+                  </div>
+
+                  {/* Safe Import Confirmation Card */}
+                  {pendingImport && (
+                    <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-2xl p-4 text-xs space-y-2.5">
+                      <div className="font-extrabold text-amber-950 dark:text-amber-200">
+                        Ready to import: {pendingImport.fileName}
+                      </div>
+                      <p className="text-amber-900 dark:text-amber-300">
+                        Found <strong>{pendingImport.counts.inventory}</strong> inventory items,{' '}
+                        <strong>{pendingImport.counts.coolingList}</strong> cooling-off items, and{' '}
+                        <strong>{pendingImport.counts.history}</strong> history records.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => applyPendingImport('merge')}
+                          className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition"
+                        >
+                          Merge with existing
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyPendingImport('replace')}
+                          className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition"
+                        >
+                          Replace all data
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingImport(null)}
+                          className="px-3.5 py-2 rounded-xl border border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200 font-bold transition"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Two-Step Reset All Data */}
+                  <div className="pt-3 border-t border-stone-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-stone-600 dark:text-zinc-400">
+                      Want a clean slate? Clears inventory, timers, and stats (keeps your API key).
+                    </span>
+                    {!confirmReset ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReset(true)}
+                        className="px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition"
+                      >
+                        Reset App Data
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleResetAllData}
+                          className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition"
+                        >
+                          Confirm Reset
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmReset(false)}
+                          className="px-3 py-1.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2197,27 +3487,33 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this exact schema
           </main>
 
           {/* Mobile Sticky Bottom Navigation */}
-          <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 px-2 py-1.5">
-            <div className="grid grid-cols-5 gap-1">
-              {[
-                { id: 'check', label: 'Check', icon: 'flame' },
-                { id: 'cooling', label: 'Pause', icon: 'clock', badge: state.coolingList.length },
-                { id: 'owned', label: 'Owned', icon: 'box' },
-                { id: 'stats', label: 'Saved', icon: 'piggy' },
-                { id: 'settings', label: 'Setup', icon: 'settings' }
-              ].map((tab) => (
+          <nav
+            aria-label="Mobile navigation"
+            className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-t border-stone-200 dark:border-zinc-800 px-2 pt-1.5 safe-bottom-nav"
+          >
+            <div role="tablist" className="grid grid-cols-5 gap-1">
+              {mobileTabs.map((tab) => (
                 <button
                   key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.id}
                   onClick={() => setActiveTab(tab.id)}
                   className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-                    activeTab === tab.id ? 'text-rose-600' : 'text-stone-500'
+                    activeTab === tab.id
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-stone-600 dark:text-zinc-400'
                   }`}
                 >
                   <Icon name={tab.icon} className="w-5 h-5" />
-                  <span className="text-[10px] font-bold mt-0.5">{tab.label}</span>
+                  <span className="text-[10px] font-bold mt-0.5 truncate max-w-full">{tab.label}</span>
                   {tab.badge > 0 && (
-                    <span className="absolute top-1 right-3 w-4 h-4 rounded-full bg-rose-600 text-white text-[9px] font-extrabold flex items-center justify-center">
-                      {tab.badge}
+                    <span
+                      className={`absolute top-1 right-2 min-w-[18px] h-[18px] px-1 rounded-full text-white text-[9px] font-extrabold flex items-center justify-center ${
+                        tab.readyCount > 0 ? 'bg-emerald-600' : 'bg-rose-600'
+                      }`}
+                    >
+                      {tab.badge > 99 ? '99+' : tab.badge}
                     </span>
                   )}
                 </button>
