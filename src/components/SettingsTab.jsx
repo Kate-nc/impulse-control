@@ -275,6 +275,7 @@ export function SettingsTab({
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
+                disabled={isTestingApi || isDetectingModels}
                 onClick={() => setSelectedProvider(pid)}
                 className={`p-3 rounded-2xl border text-left transition flex items-center justify-between gap-2 ${
                   isSelected
