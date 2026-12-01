@@ -551,7 +551,7 @@ export default function App() {
         settings: state.settings,
         promptMessages,
         inventory: state.inventory,
-        dismissedNames: dismissedSuggestions,
+        dismissedNames: [...dismissedSuggestions, ...excludeNames],
         limit: 6,
         signal: controller.signal
       });
