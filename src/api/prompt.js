@@ -1,4 +1,4 @@
-import { TRIGGERS } from '../data/catalog.js';
+import { CATEGORIES, TRIGGERS } from '../data/catalog.js';
 import { formatHours, formatMoney } from '../utils/format.js';
 
 export const CATEGORY_INVENTORY_PROMPTS = {
@@ -325,3 +325,112 @@ export function normalizeAiVerdict(parsed, snapshot = {}, inventory = null, fall
     thirtyDayForecast
   };
 }
+
+export function buildInventorySuggestionMessages({
+  inventory = [],
+  dismissedNames = [],
+  excludeNames = [],
+  count = 6
+} = {}) {
+  const safeInventory = Array.isArray(inventory) ? inventory : [];
+  const invCapped = safeInventory.slice(0, 80);
+  const inventoryText =
+    invCapped.length > 0
+      ? invCapped.map((i) => `- ${sanitizePromptText(i.name)} (${i.category || 'Other'})`).join('\n') +
+        (safeInventory.length > 80 ? `\n- (+${safeInventory.length - 80} more items)` : '')
+      : 'None listed yet.';
+
+  const cleanList = (arr, cap) =>
+    (Array.isArray(arr) ? arr : [])
+      .map((n) => sanitizePromptText(n))
+      .filter(Boolean)
+      .slice(0, cap);
+
+  const dismissedCapped = cleanList(dismissedNames, 60);
+  const excludedCapped = cleanList(excludeNames, 60);
+
+  const validCategoriesList = CATEGORIES.join(', ');
+
+  const systemPrompt = `You are "Hold On.", an impulse-buying prevention app.
+The user maintains a personal inventory of items they ALREADY OWN so future reality checks can spot duplicates before they buy.
+
+Your task: Infer ${count} mundane, everyday companion items the user VERY LIKELY ALREADY OWNS sitting in a drawer, closet, or cupboard and simply forgot to log—based on what they already listed.
+
+=== STRICT RULES ===
+1. NEVER act like a shopping recommendation engine. Do NOT suggest aspirational upgrades, trendy gadgets, luxury accessories, or "nice to have" things the user might be tempted to buy.
+2. Stick strictly to practical, unglamorous staples and direct companions that naturally coexist with their logged items (e.g., if they own a cast iron skillet & chef's knife -> "Wooden cutting board", "Oven mitts", "Colander / strainer").
+3. NEVER suggest anything already in their inventory, anything in the dismissed list, or anything in the recently shown list (including minor rewordings or plurals of those items).
+4. Vary across the categories represented in their inventory rather than repeating the same niche 6 times.
+5. Each "category" MUST be one of these exact strings: ${validCategoriesList}.
+6. Keep "name" short and natural (2-5 words, e.g., "Measuring cups & spoons") and "reason" crisp (max 9 words, e.g., "Often kept alongside cookware").
+
+Respond ONLY with valid raw JSON (no markdown fences, no commentary) matching this exact schema:
+{
+  "suggestions": [
+    { "name": "Short item name", "category": "Kitchen & Home", "reason": "Max 9 words explaining why they likely own it" }
+  ]
+}`;
+
+  const sections = [
+    `=== USER'S CURRENT INVENTORY ===\n${inventoryText}`
+  ];
+  if (dismissedCapped.length > 0) {
+    sections.push(`=== DISMISSED (USER DOES NOT OWN — NEVER SUGGEST) ===\n${dismissedCapped.map((n) => `- ${n}`).join('\n')}`);
+  }
+  if (excludedCapped.length > 0) {
+    sections.push(`=== ALREADY SUGGESTED RECENTLY (DO NOT REPEAT) ===\n${excludedCapped.map((n) => `- ${n}`).join('\n')}`);
+  }
+  sections.push(`Return ${count} fresh, realistic items the user probably already owns.`);
+
+  return {
+    systemPrompt,
+    userPrompt: sections.join('\n\n')
+  };
+}
+
+export function normalizeInventorySuggestions(
+  parsed,
+  { inventory = [], dismissedNames = [], limit = 6 } = {}
+) {
+  const rawList = Array.isArray(parsed?.suggestions)
+    ? parsed.suggestions
+    : Array.isArray(parsed)
+      ? parsed
+      : [];
+
+  const validCategorySet = new Set(CATEGORIES);
+  const ownedSet = new Set(
+    (Array.isArray(inventory) ? inventory : [])
+      .map((i) => sanitizePromptText(i?.name).toLowerCase())
+      .filter(Boolean)
+  );
+  const dismissedSet = new Set(
+    (Array.isArray(dismissedNames) ? dismissedNames : [])
+      .map((n) => sanitizePromptText(n).toLowerCase())
+      .filter(Boolean)
+  );
+  const seen = new Set();
+  const normalized = [];
+
+  for (const entry of rawList) {
+    const rawName = typeof entry === 'string' ? entry : entry?.name;
+    const name = sanitizePromptText(rawName).slice(0, 80);
+    if (!name || name.length < 2) continue;
+
+    const key = name.toLowerCase();
+    if (ownedSet.has(key) || dismissedSet.has(key) || seen.has(key)) continue;
+    seen.add(key);
+
+    const rawCat = typeof entry?.category === 'string' ? entry.category.trim() : '';
+    const category = validCategorySet.has(rawCat) ? rawCat : 'Other';
+    const reason =
+      (typeof entry?.reason === 'string' && sanitizePromptText(entry.reason).slice(0, 120)) ||
+      'Likely owned alongside your saved items';
+
+    normalized.push({ name, category, reason });
+    if (normalized.length >= limit) break;
+  }
+
+  return normalized;
+}
+

@@ -114,6 +114,9 @@ export function mergeBackupData(prevState, parsed, mode, defaultSettings) {
       inventory: Array.isArray(parsed.inventory) ? parsed.inventory : prevState.inventory,
       coolingList: Array.isArray(parsed.coolingList) ? parsed.coolingList : prevState.coolingList,
       history: Array.isArray(parsed.history) ? parsed.history : prevState.history,
+      dismissedSuggestions: Array.isArray(parsed.dismissedSuggestions)
+        ? parsed.dismissedSuggestions.filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim())
+        : prevState.dismissedSuggestions || [],
       settings: mergeSettings({ ...defaultSettings, ...prevState.settings })
     };
   }
@@ -142,11 +145,23 @@ export function mergeBackupData(prevState, parsed, mode, defaultSettings) {
       : [])
   ].sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0));
 
+  const prevDismissed = Array.isArray(prevState.dismissedSuggestions) ? prevState.dismissedSuggestions : [];
+  const existingDismissedLower = new Set(prevDismissed.map((n) => n.toLowerCase()));
+  const mergedDismissed = [
+    ...prevDismissed,
+    ...(Array.isArray(parsed.dismissedSuggestions)
+      ? parsed.dismissedSuggestions
+          .filter((n) => typeof n === 'string' && n.trim() && !existingDismissedLower.has(n.trim().toLowerCase()))
+          .map((n) => n.trim())
+      : [])
+  ];
+
   return {
     ...prevState,
     inventory: mergedInv,
     coolingList: mergedCool,
     history: mergedHist,
+    dismissedSuggestions: mergedDismissed,
     settings: mergeSettings(prevState.settings)
   };
 }

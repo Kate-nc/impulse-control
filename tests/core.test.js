@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildInventorySuggestionMessages,
   buildRealityCheckMessages,
   buildRealityCheckPrompt,
   detectExcusePattern,
@@ -7,9 +8,11 @@ import {
   extractGeminiResponseText,
   findOwnedInventoryMatches,
   generateFallbackVerdict,
+  generateLocalInventorySuggestions,
   getSmartFreeAlternatives,
   getSmartInventoryPrompt,
   normalizeAiVerdict,
+  normalizeInventorySuggestions,
   parseAiJsonResponse
 } from '../src/api/gemini.js';
 import {
@@ -22,6 +25,7 @@ import {
   getConfiguredProviders,
   migrateAppState,
   resolvePrimaryProvider,
+  runProviderInventorySuggestions,
   runProviderRealityCheck
 } from '../src/api/aiClient.js';
 import { DEFAULT_STATE } from '../src/data/catalog.js';
@@ -661,3 +665,149 @@ describe('Anthropic Claude provider & multi-provider failover', () => {
     }
   });
 });
+
+describe('Likely-Also-Owned suggestions (AI + offline fallback + dismissals)', () => {
+  it('builds a grounded anti-upsell inventory suggestion prompt with dismissed and excluded lists', () => {
+    const { systemPrompt, userPrompt } = buildInventorySuggestionMessages({
+      inventory: [
+        { name: 'Cast iron skillet', category: 'Kitchen & Home' },
+        { name: 'Laptop', category: 'Tech & Desk' }
+      ],
+      dismissedNames: ['Milk frother'],
+      excludeNames: ['Wooden cutting board'],
+      count: 6
+    });
+
+    expect(systemPrompt).toContain('NEVER act like a shopping recommendation engine');
+    expect(systemPrompt).toContain('Kitchen & Home');
+    expect(userPrompt).toContain('Cast iron skillet (Kitchen & Home)');
+    expect(userPrompt).toContain('DISMISSED');
+    expect(userPrompt).toContain('Milk frother');
+    expect(userPrompt).toContain('ALREADY SUGGESTED RECENTLY');
+    expect(userPrompt).toContain('Wooden cutting board');
+  });
+
+  it('normalizes AI inventory suggestions and filters owned, dismissed, duplicate, and invalid categories', () => {
+    const normalized = normalizeInventorySuggestions(
+      {
+        suggestions: [
+          { name: 'Cast iron skillet', category: 'Kitchen & Home', reason: 'Already owned' },
+          { name: 'Milk frother', category: 'Kitchen & Home', reason: 'User dismissed' },
+          { name: 'Oven mitts', category: 'Kitchen & Home', reason: 'Pairs with skillet' },
+          { name: 'oven mitts', category: 'Kitchen & Home', reason: 'Duplicate casing' },
+          { name: 'Power strip', category: 'Invalid Category', reason: 'Common desk staple' }
+        ]
+      },
+      {
+        inventory: [{ name: 'Cast iron skillet', category: 'Kitchen & Home' }],
+        dismissedNames: ['milk frother'],
+        limit: 6
+      }
+    );
+
+    expect(normalized).toEqual([
+      { name: 'Oven mitts', category: 'Kitchen & Home', reason: 'Pairs with skillet' },
+      { name: 'Power strip', category: 'Other', reason: 'Common desk staple' }
+    ]);
+  });
+
+  it('generates offline suggestions, respects dismissals, and rotates to unseen items on refresh', () => {
+    const inventory = [
+      { name: 'Cast iron skillet', category: 'Kitchen & Home' },
+      { name: 'Laptop', category: 'Tech & Desk' }
+    ];
+
+    const firstBatch = generateLocalInventorySuggestions({
+      inventory,
+      dismissedNames: ['Wooden cutting board'],
+      limit: 6,
+      seed: 0
+    });
+
+    expect(firstBatch.length).toBe(6);
+    expect(firstBatch.some((s) => s.name === 'Wooden cutting board')).toBe(false);
+
+    const secondBatch = generateLocalInventorySuggestions({
+      inventory,
+      dismissedNames: ['Wooden cutting board'],
+      excludeNames: firstBatch.map((s) => s.name),
+      limit: 6,
+      seed: 1
+    });
+
+    expect(secondBatch.length).toBe(6);
+    const firstNames = new Set(firstBatch.map((s) => s.name));
+    // All items in the second batch should be fresh unseen items since the pool has plenty left
+    expect(secondBatch.every((s) => !firstNames.has(s.name))).toBe(true);
+    expect(secondBatch.some((s) => s.name === 'Wooden cutting board')).toBe(false);
+    expect(generateLocalInventorySuggestions({ inventory: [] })).toEqual([]);
+  });
+
+  it('runs AI inventory suggestions with provider failover and filters dismissed items', async () => {
+    const origFetch = globalThis.fetch;
+    const validSuggestionsJson = JSON.stringify({
+      suggestions: [
+        { name: 'Oven mitts', category: 'Kitchen & Home', reason: 'Pairs with cast iron skillet' },
+        { name: 'Milk frother', category: 'Kitchen & Home', reason: 'Should be filtered as dismissed' },
+        { name: 'Power strip', category: 'Tech & Desk', reason: 'Standard desk staple' }
+      ]
+    });
+
+    globalThis.fetch = async (url) => {
+      if (url.includes('api.anthropic.com')) {
+        return {
+          ok: false,
+          status: 401,
+          text: async () => JSON.stringify({ error: { type: 'authentication_error', message: 'Bad key' } })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: validSuggestionsJson }] } }]
+        })
+      };
+    };
+
+    try {
+      const inventory = [{ name: 'Cast iron skillet', category: 'Kitchen & Home' }];
+      const promptMessages = buildInventorySuggestionMessages({
+        inventory,
+        dismissedNames: ['Milk frother']
+      });
+      const result = await runProviderInventorySuggestions({
+        apiKeys: { anthropic: 'sk-ant-bad', gemini: 'AIza-good' },
+        settings: {
+          aiProvider: 'anthropic',
+          models: { anthropic: 'claude-haiku-5-5', gemini: 'gemini-4-hydrogen' },
+          autoFailover: true
+        },
+        promptMessages,
+        inventory,
+        dismissedNames: ['Milk frother']
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.providerUsed).toBe('gemini');
+      expect(result.failedOverFrom.provider).toBe('anthropic');
+      expect(result.suggestions.map((s) => s.name)).toEqual(['Oven mitts', 'Power strip']);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('migrates and merges dismissedSuggestions cleanly across state versions and backups', () => {
+    const migrated = migrateAppState({ apiKey: 'AIza-old', inventory: [] }, DEFAULT_STATE);
+    expect(migrated.dismissedSuggestions).toEqual([]);
+
+    const merged = mergeBackupData(
+      { ...DEFAULT_STATE, dismissedSuggestions: ['Milk frother'] },
+      { dismissedSuggestions: ['milk frother', 'Lint roller'] },
+      'merge',
+      DEFAULT_STATE.settings
+    );
+    expect(merged.dismissedSuggestions).toEqual(['Milk frother', 'Lint roller']);
+  });
+});
+

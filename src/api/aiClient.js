@@ -1,6 +1,10 @@
 import { AI_PROVIDERS, AI_PROVIDER_IDS } from '../data/catalog.js';
 import { getSmartInventoryPrompt } from './fallback.js';
-import { normalizeAiVerdict, parseAiJsonResponse } from './prompt.js';
+import {
+  normalizeAiVerdict,
+  normalizeInventorySuggestions,
+  parseAiJsonResponse
+} from './prompt.js';
 import {
   callAnthropicMessages,
   extractAnthropicResponseText,
@@ -96,9 +100,16 @@ export function migrateAppState(saved, defaultState) {
     }
   }
 
+  const dismissedSuggestions = Array.isArray(saved.dismissedSuggestions)
+    ? saved.dismissedSuggestions.filter((n) => typeof n === 'string' && n.trim().length > 0).map((n) => n.trim())
+    : Array.isArray(defaultState.dismissedSuggestions)
+      ? defaultState.dismissedSuggestions
+      : [];
+
   return {
     ...defaultState,
     ...saved,
+    dismissedSuggestions,
     apiKey: apiKeys.gemini,
     apiKeys,
     settings: {
@@ -270,3 +281,111 @@ export async function runProviderRealityCheck({
     attempts
   };
 }
+
+export async function runProviderInventorySuggestions({
+  apiKeys = {},
+  settings = {},
+  promptMessages,
+  inventory = [],
+  dismissedNames = [],
+  limit = 6,
+  signal
+}) {
+  const primaryProvider = resolvePrimaryProvider(settings, apiKeys);
+  if (!primaryProvider) {
+    return { ok: false, error: null, attempts: [] };
+  }
+
+  const autoFailover = settings?.autoFailover !== false;
+  const configured = getConfiguredProviders(apiKeys);
+  const providerOrder = autoFailover
+    ? [primaryProvider, ...configured.filter((id) => id !== primaryProvider)]
+    : [primaryProvider];
+
+  const primaryModel = getProviderModel(settings, primaryProvider);
+  const attempts = [];
+  let firstError = null;
+  let lastError = null;
+
+  for (const providerId of providerOrder) {
+    const adapter = PROVIDER_ADAPTERS[providerId];
+    const providerMeta = AI_PROVIDERS[providerId];
+    const apiKey = (apiKeys[providerId] || '').trim();
+    if (!adapter || !providerMeta || !apiKey) continue;
+
+    const selectedModel = getProviderModel(settings, providerId);
+    const modelsToTry = [selectedModel];
+    if (autoFailover) {
+      const backupModel = (providerMeta.fallbackModels || []).find(
+        (m) => m && m !== selectedModel
+      );
+      if (backupModel) modelsToTry.push(backupModel);
+    }
+
+    for (let idx = 0; idx < modelsToTry.length; idx += 1) {
+      const modelId = modelsToTry[idx];
+      try {
+        const { rawText, modelUsed } = await adapter.generate({
+          apiKey,
+          model: modelId,
+          systemPrompt: promptMessages.systemPrompt,
+          userPrompt: promptMessages.userPrompt,
+          temperature: 0.85,
+          expectJson: true,
+          signal,
+          timeoutMs: 20000
+        });
+
+        const parsed = parseAiJsonResponse(rawText);
+        const suggestions = normalizeInventorySuggestions(parsed, {
+          inventory,
+          dismissedNames,
+          limit
+        });
+        if (suggestions.length === 0) {
+          throw new Error('AI returned no usable new suggestions.');
+        }
+
+        const isPrimaryAttempt = providerId === primaryProvider && idx === 0;
+        return {
+          ok: true,
+          suggestions,
+          providerUsed: providerId,
+          modelUsed,
+          failedOverFrom: isPrimaryAttempt
+            ? null
+            : {
+                provider: primaryProvider,
+                model: primaryModel,
+                reason: firstError?.status ? `HTTP ${firstError.status}` : firstError?.message || 'unavailable'
+              },
+          attempts
+        };
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          throw err;
+        }
+        attempts.push({
+          provider: providerId,
+          model: modelId,
+          status: err?.status || null,
+          message: err?.message || 'Unknown error'
+        });
+        if (!firstError) firstError = err;
+        lastError = err;
+
+        if (!isSameProviderRetryableError(err)) {
+          break;
+        }
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    error: firstError || lastError,
+    lastError,
+    attempts
+  };
+}
+

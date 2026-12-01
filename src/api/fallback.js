@@ -1,3 +1,4 @@
+import { SMART_ASSOCIATIONS } from '../data/catalog.js';
 import { formatHours, formatMoney } from '../utils/format.js';
 import { CATEGORY_INVENTORY_PROMPTS } from './prompt.js';
 
@@ -759,3 +760,110 @@ export function generateFallbackVerdict({
     isOfflineFallback: true
   };
 }
+
+function hashSuggestionKey(str, seed) {
+  let h = 2166136261 ^ (seed * 16777619);
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function generateLocalInventorySuggestions({
+  inventory = [],
+  dismissedNames = [],
+  excludeNames = [],
+  limit = 6,
+  seed = 0
+} = {}) {
+  const safeInventory = Array.isArray(inventory) ? inventory : [];
+  if (safeInventory.length === 0) return [];
+
+  const ownedSet = new Set(
+    safeInventory
+      .map((i) => String(i?.name || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const ownedCategories = new Set(
+    safeInventory
+      .map((i) => i?.category)
+      .filter(Boolean)
+  );
+  const dismissedSet = new Set(
+    (Array.isArray(dismissedNames) ? dismissedNames : [])
+      .map((n) => String(n || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const excludedSet = new Set(
+    (Array.isArray(excludeNames) ? excludeNames : [])
+      .map((n) => String(n || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  const tier1 = [];
+  const tier2 = [];
+  const tier3 = [];
+  const seenKeys = new Set();
+
+  const tryAdd = (bucket, sug) => {
+    const key = sug.name.toLowerCase();
+    if (ownedSet.has(key) || dismissedSet.has(key) || seenKeys.has(key)) return;
+    seenKeys.add(key);
+    bucket.push({ ...sug });
+  };
+
+  for (const rule of SMART_ASSOCIATIONS) {
+    const hasTrigger = safeInventory.some((owned) => {
+      const lower = String(owned?.name || '').toLowerCase();
+      return rule.triggers.some((t) => lower.includes(t));
+    });
+    if (hasTrigger) {
+      for (const sug of rule.suggestions) {
+        tryAdd(tier1, sug);
+      }
+    }
+  }
+
+  for (const rule of SMART_ASSOCIATIONS) {
+    for (const sug of rule.suggestions) {
+      if (ownedCategories.has(sug.category)) {
+        tryAdd(tier2, sug);
+      }
+    }
+  }
+
+  for (const rule of SMART_ASSOCIATIONS) {
+    for (const sug of rule.suggestions) {
+      tryAdd(tier3, sug);
+    }
+  }
+
+  const orderTier = (items) => {
+    if (seed <= 0) return items;
+    return [...items].sort(
+      (a, b) => hashSuggestionKey(a.name.toLowerCase(), seed) - hashSuggestionKey(b.name.toLowerCase(), seed)
+    );
+  };
+
+  // Prioritize trigger matches -> category matches -> general household staples
+  const prioritized = [...orderTier(tier1), ...orderTier(tier2)];
+  const includeGeneral = seed > 0 || prioritized.length < limit;
+  const fullPool = includeGeneral ? [...prioritized, ...orderTier(tier3)] : prioritized;
+
+  const unseen = fullPool.filter((s) => !excludedSet.has(s.name.toLowerCase()));
+  const previouslySeen = fullPool.filter((s) => excludedSet.has(s.name.toLowerCase()));
+
+  const result = [];
+  for (const item of unseen) {
+    result.push(item);
+    if (result.length >= limit) return result;
+  }
+  for (const item of previouslySeen) {
+    result.push(item);
+    if (result.length >= limit) return result;
+  }
+
+  return result;
+}
+
