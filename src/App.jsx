@@ -9,6 +9,7 @@ import {
   getProviderModel,
   migrateAppState,
   resolvePrimaryProvider,
+  runProviderAlternativesChat,
   runProviderInventorySuggestions,
   runProviderProfileSummary,
   runProviderRealityCheck
@@ -18,6 +19,7 @@ import {
   generateLocalInventorySuggestions
 } from './api/fallback.js';
 import {
+  buildAlternativesChatMessages,
   buildInventorySuggestionMessages,
   buildProfileSummaryMessages,
   buildRealityCheckMessages
@@ -108,6 +110,10 @@ export default function App() {
   const [verdict, setVerdict] = useState(null);
   const verdictRef = useRef(null);
   const abortControllerRef = useRef(null);
+
+  // Alternatives Deep-Dive follow-up chat state (lifted so tab switches preserve conversation)
+  const [alternativesChat, setAlternativesChat] = useState({ messages: [], isLoading: false, error: '' });
+  const alternativesAbortRef = useRef(null);
 
   // 30-Day Accountability Modal & Post-Purchase Reminder Strip
   const [checkInModalState, setCheckInModalState] = useState(null);
@@ -217,8 +223,100 @@ export default function App() {
     };
   };
 
+  const resetAlternativesChat = () => {
+    if (alternativesAbortRef.current) {
+      alternativesAbortRef.current.abort();
+      alternativesAbortRef.current = null;
+    }
+    setAlternativesChat({ messages: [], isLoading: false, error: '' });
+  };
+
+  const cancelAlternativesChat = () => {
+    if (alternativesAbortRef.current) {
+      alternativesAbortRef.current.abort();
+      alternativesAbortRef.current = null;
+    }
+    setAlternativesChat((prev) => ({ ...prev, isLoading: false }));
+  };
+
+  const sendAlternativesChatMessage = async (userText, { isRetry = false } = {}) => {
+    const cleaned = String(userText || '').trim();
+    if ((!isRetry && !cleaned) || !verdict?.snapshot || !hasAnyApiKey) return;
+
+    if (alternativesAbortRef.current) alternativesAbortRef.current.abort();
+    const controller = new AbortController();
+    alternativesAbortRef.current = controller;
+
+    const nextMessages = isRetry
+      ? [...alternativesChat.messages]
+      : [...alternativesChat.messages, { role: 'user', content: cleaned }];
+    if (nextMessages.length === 0) return;
+    setAlternativesChat({ messages: nextMessages, isLoading: true, error: '' });
+
+    const chatMessages = buildAlternativesChatMessages({
+      snapshot: verdict.snapshot,
+      verdict,
+      inventory: state.inventory,
+      profile: userProfile,
+      bluntness: state.settings.bluntness,
+      conversation: nextMessages
+    });
+
+    try {
+      const result = await runProviderAlternativesChat({
+        apiKeys: state.apiKeys,
+        settings: state.settings,
+        chatMessages,
+        inventory: state.inventory,
+        signal: controller.signal
+      });
+
+      if (controller.signal.aborted) return;
+
+      if (result.ok && result.response) {
+        setAlternativesChat({
+          messages: [
+            ...nextMessages,
+            {
+              role: 'assistant',
+              content: result.response.reply,
+              actionableStep: result.response.actionableStep,
+              suggestedOwnedItems: result.response.suggestedOwnedItems,
+              nudgeBack: result.response.nudgeBack
+            }
+          ],
+          isLoading: false,
+          error: ''
+        });
+        if (result.failedOverFrom) {
+          const usedMeta = AI_PROVIDERS[result.providerUsed];
+          showToast(
+            `Primary model unavailable — continued with ${usedMeta?.shortName || result.providerUsed}.`,
+            'dark'
+          );
+        }
+      } else {
+        setAlternativesChat({
+          messages: nextMessages,
+          isLoading: false,
+          error: result.error?.message || 'Could not reach AI provider for follow-up.'
+        });
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      setAlternativesChat({
+        messages: nextMessages,
+        isLoading: false,
+        error: err?.message || 'Could not reach AI provider for follow-up.'
+      });
+    } finally {
+      if (alternativesAbortRef.current === controller) alternativesAbortRef.current = null;
+    }
+  };
+
   const clearCheckForm = () => {
     setVerdict(null);
+    resetAlternativesChat();
     setItemName('');
     setItemPrice('');
     setItemNote('');
@@ -242,6 +340,7 @@ export default function App() {
 
     setIsAnalyzing(true);
     setVerdict(null);
+    resetAlternativesChat();
 
     const effectiveTone = state.settings.bluntness;
 
@@ -651,6 +750,10 @@ export default function App() {
               headline: verdict.headline,
               realityCheck: verdict.realityCheck,
               triggerAction: verdict.triggerAction || '',
+              deepDiveNote:
+                [...alternativesChat.messages]
+                  .reverse()
+                  .find((m) => m.role === 'assistant' && m.actionableStep)?.actionableStep || '',
               ownedMatches: Array.isArray(verdict.ownedMatches) ? verdict.ownedMatches : [],
               thirtyDayForecast: verdict.thirtyDayForecast
             }
@@ -1169,6 +1272,7 @@ export default function App() {
       }
     }));
     setVerdict(null);
+    resetAlternativesChat();
     setCheckInModalState(null);
     setRecentPurchaseBanner(null);
     setSuggestionsBatch(null);
@@ -1478,6 +1582,9 @@ export default function App() {
             isAnalyzing={isAnalyzing}
             verdict={verdict}
             verdictRef={verdictRef}
+            alternativesChat={alternativesChat}
+            onSendAlternativesMessage={sendAlternativesChatMessage}
+            onCancelAlternativesChat={cancelAlternativesChat}
             onSubmit={(e) => {
               e.preventDefault();
               handleSubmitRealityCheck(buildCurrentSnapshot());
@@ -1500,6 +1607,7 @@ export default function App() {
             onDismissOnboarding={() => setState((prev) => ({ ...prev, onboardingDismissed: true }))}
             onOpenPatterns={() => setActiveTab('patterns')}
             onOpenSettings={() => setActiveTab('settings')}
+            showToast={showToast}
           />
         )}
 

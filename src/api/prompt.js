@@ -852,4 +852,223 @@ export function normalizeProfileSummary(parsed) {
   return { summary };
 }
 
+export const MAX_ALTERNATIVES_CHAT_TURNS = 5;
+
+function buildInventoryContextSummary(inventory = [], category = '') {
+  const safeInv = Array.isArray(inventory) ? inventory : [];
+  const sameCat = safeInv.filter((i) => i.category === category).slice(0, 40);
+  const otherCat = safeInv.filter((i) => i.category !== category).slice(0, 60);
+  const sameText =
+    sameCat.length > 0
+      ? sameCat.map((i) => `- ${sanitizePromptText(i.name)}`).join('\n')
+      : 'None listed in this category.';
+  const otherText =
+    otherCat.length > 0
+      ? otherCat.map((i) => `- ${sanitizePromptText(i.name)} (${i.category || 'Other'})`).join('\n')
+      : 'None listed.';
+  return { sameText, otherText };
+}
+
+function formatVerdictContextBlock(snapshot = {}, verdict = null) {
+  const triggerObj = TRIGGERS.find((t) => t.id === snapshot.trigger);
+  const lines = [
+    `- Item: "${sanitizePromptText(snapshot.name)}" (${formatMoney(snapshot.price, snapshot.currency)}, ${snapshot.category || 'Other'})`,
+    `- Trigger: ${triggerObj ? triggerObj.label : snapshot.trigger || 'unknown'}`,
+    snapshot.note ? `- User's excuse/note: "${sanitizePromptText(snapshot.note)}"` : '',
+    verdict?.headline ? `- Initial Hold On. verdict (${verdict.verdictTier || 'pause'}): "${sanitizePromptText(verdict.headline)}"` : '',
+    verdict?.realityCheck ? `- Reality check: ${sanitizePromptText(verdict.realityCheck)}` : ''
+  ].filter(Boolean);
+
+  if (Array.isArray(verdict?.ownedMatches) && verdict.ownedMatches.length > 0) {
+    const matchesText = verdict.ownedMatches
+      .map((m) => {
+        const label = Array.isArray(m.items) && m.items.length > 0 ? m.items.join(' + ') : m.item || '';
+        return label ? `${sanitizePromptText(label)}${m.howToUse ? ` (${sanitizePromptText(m.howToUse)})` : ''}` : '';
+      })
+      .filter(Boolean)
+      .join('; ');
+    if (matchesText) lines.push(`- Already-suggested owned matches: ${matchesText}`);
+  }
+  if (Array.isArray(verdict?.freeAlternatives) && verdict.freeAlternatives.length > 0) {
+    lines.push(
+      `- Already-suggested free alternatives: ${verdict.freeAlternatives.map(sanitizePromptText).join('; ')}`
+    );
+  }
+  return lines.join('\n');
+}
+
+export function buildAlternativesChatMessages({
+  snapshot = {},
+  verdict = null,
+  inventory = [],
+  profile = null,
+  bluntness = 'playful',
+  conversation = []
+}) {
+  const toneInstruction =
+    {
+      gentle: 'Warm, practical, calm, and resourceful.',
+      playful: 'Resourceful, witty, grounded best friend who loves clever zero-spend hacks.',
+      savage: 'Sharp, no-nonsense de-influencer who cuts through hype with practical fixes.'
+    }[bluntness] || 'Resourceful, witty, grounded best friend who loves clever zero-spend hacks.';
+
+  const { sameText, otherText } = buildInventoryContextSummary(inventory, snapshot.category);
+  const verdictBlock = formatVerdictContextBlock(snapshot, verdict);
+  const profileBlock = buildProfilePromptBlock(profile);
+  const userTurnCount = (Array.isArray(conversation) ? conversation : []).filter((m) => m.role === 'user').length;
+  const isFinalTurn = userTurnCount >= MAX_ALTERNATIVES_CHAT_TURNS;
+
+  const systemPrompt = `You are "Hold On.", helping the user deep-dive into practical alternatives to an item they are tempted to buy.
+Voice: ${toneInstruction}
+
+=== STRICT DE-INFLUENCING LADDER ===
+Never act like a shopping assistant or generate trendy product wishlists. Always prioritize alternatives in this exact order:
+1. USE / COMBINE / REPAIR WHAT THEY OWN: Give concrete, step-by-step instructions for using or combining logged items (or ask if they own a common household staple they haven't logged).
+2. ZERO-SPEND WORKAROUNDS (${snapshot.currency || '£'}0): Habit/routine tweaks, rearranging what they have, borrowing, library / library-of-things, free software, or waiting to test if the annoyance is real.
+3. LOWEST-COST / SECONDHAND / REPAIR (LAST RESORT ONLY): Only if the user genuinely proves an unmet constraint/need—give bare-bones specs, repair checks, or generic secondhand search terms. NEVER hype brands or push upsells.
+
+=== CONTEXT ===
+${verdictBlock}
+${profileBlock ? `\n=== USER'S PERSONAL PATTERNS ===\n${profileBlock}` : ''}
+
+=== WHAT THE USER ALREADY OWNS ===
+Same category (${snapshot.category || 'Other'}):
+${sameText}
+
+Other categories:
+${otherText}
+
+=== RESPONSE RULES ===
+1. "reply": Crisp, practical, directly answering the user's latest question/constraint (2-5 short sentences or up to 4 short numbered steps, max ~110 words). Do NOT repeat the initial reality check verbatim.
+2. "actionableStep": Optional 1 concrete next test/workaround (max 20 words) the user can try today before buying, else "".
+3. "suggestedOwnedItems": ONLY if the user explicitly mentions owning an unlogged item during this chat (e.g., "I actually have a hand mixer"), return up to 3 short clean item names so they can 1-tap add them to Owned. Otherwise []. NEVER invent items they didn't mention owning.
+4. "nudgeBack": Set to true if ${isFinalTurn ? 'ALWAYS TRUE on this final turn—wrap up with one clear bottom line and nudge them to Skip or Park in Cooling-Off instead of debating further.' : 'the user seems to be circling/rationalizing or already has a solid workaround ready to test.'}
+
+Respond ONLY with valid raw JSON (no markdown fences, no commentary):
+{
+  "reply": "Practical, concise response or numbered steps",
+  "actionableStep": "Optional 1-sentence concrete test/workaround, else empty string",
+  "suggestedOwnedItems": [],
+  "nudgeBack": false
+}`;
+
+  const messages = [];
+  const pushCoalesced = (role, content) => {
+    const cleaned = String(content || '').trim();
+    if (!cleaned) return;
+    const prev = messages[messages.length - 1];
+    if (prev && prev.role === role) {
+      prev.content = `${prev.content}\n\n${cleaned}`;
+    } else {
+      messages.push({ role, content: cleaned });
+    }
+  };
+
+  for (const msg of (Array.isArray(conversation) ? conversation : []).slice(-10)) {
+    if (!msg || typeof msg.content !== 'string' || !msg.content.trim()) continue;
+    pushCoalesced(msg.role === 'assistant' ? 'assistant' : 'user', msg.content);
+  }
+
+  if (messages.length === 0) {
+    pushCoalesced('user', 'Give me practical zero-spend alternatives to buying this item.');
+  } else if (messages[0].role !== 'user') {
+    messages.unshift({ role: 'user', content: 'Help me explore alternatives to buying this item.' });
+  }
+
+  if (messages[messages.length - 1].role !== 'user') {
+    pushCoalesced('user', 'Give me one more practical alternative or next step.');
+  }
+
+  if (isFinalTurn) {
+    pushCoalesced(
+      'user',
+      '(Final follow-up turn: wrap up clearly with your best recommendation and nudge me back to Skip or Pause.)'
+    );
+  }
+
+  return { systemPrompt, messages };
+}
+
+export function normalizeAlternativesChatResponse(parsed, { inventory = [] } = {}) {
+  const reply =
+    (typeof parsed?.reply === 'string' && parsed.reply.trim()) ||
+    'Try testing a zero-spend workaround with what you already have for 3 days before deciding.';
+  const actionableStep =
+    typeof parsed?.actionableStep === 'string' ? sanitizePromptText(parsed.actionableStep).slice(0, 180) : '';
+  const nudgeBack = Boolean(parsed?.nudgeBack);
+
+  const ownedLower = new Set(
+    (Array.isArray(inventory) ? inventory : [])
+      .map((i) => sanitizePromptText(i?.name).toLowerCase())
+      .filter(Boolean)
+  );
+  const seen = new Set();
+  const suggestedOwnedItems = [];
+  if (Array.isArray(parsed?.suggestedOwnedItems)) {
+    for (const raw of parsed.suggestedOwnedItems) {
+      const cleaned = sanitizePromptText(raw).slice(0, 70);
+      if (!cleaned || cleaned.length < 2) continue;
+      const key = cleaned.toLowerCase();
+      if (ownedLower.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      suggestedOwnedItems.push(cleaned);
+      if (suggestedOwnedItems.length >= 3) break;
+    }
+  }
+
+  return {
+    reply,
+    actionableStep,
+    suggestedOwnedItems,
+    nudgeBack
+  };
+}
+
+export function buildExternalAlternativesPrompt({
+  snapshot = {},
+  verdict = null,
+  inventory = [],
+  profile = null,
+  focus = '',
+  conversation = []
+}) {
+  const currency = snapshot.currency || '£';
+  const verdictBlock = formatVerdictContextBlock(snapshot, verdict);
+  const { sameText, otherText } = buildInventoryContextSummary(inventory, snapshot.category);
+  const profileBlock = buildProfilePromptBlock(profile);
+
+  const userFollowUps = (Array.isArray(conversation) ? conversation : [])
+    .filter((m) => m?.role === 'user' && typeof m.content === 'string' && m.content.trim())
+    .map((m) => `- ${sanitizePromptText(m.content)}`);
+
+  const focusSection = focus
+    ? `\n=== WHAT I WANT TO EXPLORE FIRST ===\n${sanitizePromptText(focus)}\n`
+    : '';
+
+  const notesSection =
+    userFollowUps.length > 0
+      ? `\n=== MY CONSTRAINTS / FOLLOW-UPS SO FAR ===\n${userFollowUps.join('\n')}\n`
+      : '';
+
+  return `I'm using an anti-impulse-buying app ("Hold On.") and want a deeper, honest look at alternatives BEFORE I buy anything.
+Please DO NOT act like a shopping assistant or hype trendy products. Help me avoid unnecessary spending by following this priority ladder:
+
+1. **Use / combine / repair what I already own** — give concrete step-by-step instructions using items from my inventory below (or ask about common household staples I might have forgotten to list).
+2. **Zero-spend (${currency}0) workarounds** — habit tweaks, borrowing, local library / library-of-things, free apps, or a quick 3-day test to see if I even miss it.
+3. **Cheapest bare-bones / secondhand / repair option (last resort only)** — if my need genuinely holds up, tell me what basic specs actually matter, what to repair first, or exact generic secondhand search terms (no upsells or influencer brands).
+${focusSection}${notesSection}
+=== ITEM I'M TEMPTED TO BUY ===
+${verdictBlock}
+${profileBlock ? `\n=== MY PERSONAL SPENDING PATTERNS & RULES ===\n${profileBlock}\n` : ''}
+=== WHAT I ALREADY OWN ===
+Same category (${snapshot.category || 'Other'}):
+${sameText}
+
+Other categories:
+${otherText}
+
+Start by giving me 2–3 concrete, practical alternatives (prioritizing step 1 & step 2), and ask me 1 quick clarifying question about my constraints if needed.`;
+}
+
+
 

@@ -317,6 +317,12 @@ export function CoolingOffTab({
                                     {item.verdictSummary.triggerAction || item.verdictSummary.diyWorkaround}
                                   </p>
                                 )}
+                                {item.verdictSummary.deepDiveNote && (
+                                  <p className="text-stone-700 dark:text-zinc-300">
+                                    <strong className="text-zinc-900 dark:text-white">Deep-dive workaround: </strong>
+                                    {item.verdictSummary.deepDiveNote}
+                                  </p>
+                                )}
                               </div>
                             )}
                             <button
