@@ -4,6 +4,7 @@ import { downloadThirtyDayCheckInIcs, formatHours, formatMoney } from '../utils/
 import { hasAnyProfileData } from '../utils/profileImport.js';
 import { Icon } from './Icon.jsx';
 import { RegretCheckInCard } from './RegretCheckInCard.jsx';
+import { AlternativesDeepDive } from './AlternativesDeepDive.jsx';
 
 const VERDICT_TIER_STYLES = {
   skip: {
@@ -62,6 +63,9 @@ export function RealityCheckTab({
   isAnalyzing,
   verdict,
   verdictRef,
+  alternativesChat,
+  onSendAlternativesMessage,
+  onCancelAlternativesChat,
   onSubmit,
   onRecheckVerdict,
   onCancelAnalysis,
@@ -74,7 +78,8 @@ export function RealityCheckTab({
   onDownloadThirtyDayReminder,
   onDismissOnboarding,
   onOpenPatterns,
-  onOpenSettings
+  onOpenSettings,
+  showToast
 }) {
   const [showExtraFields, setShowExtraFields] = useState(false);
   const [quickOwnedDraft, setQuickOwnedDraft] = useState('');
@@ -701,6 +706,23 @@ export function RealityCheckTab({
               {verdict.thirtyDayForecast}
             </div>
           )}
+
+          {/* Deep-Dive Into Alternatives (Quick Prompts + Inline Chat + External AI Handoff) */}
+          <AlternativesDeepDive
+            verdict={verdict}
+            inventory={state.inventory}
+            profile={state.profile}
+            hasAnyApiKey={hasAnyApiKey}
+            activeProviderName={activeProviderName}
+            messages={alternativesChat?.messages || []}
+            isLoading={Boolean(alternativesChat?.isLoading)}
+            error={alternativesChat?.error || ''}
+            onSendMessage={onSendAlternativesMessage}
+            onCancel={onCancelAlternativesChat}
+            onAddOwnedItem={onAddInventoryItem}
+            onOpenSettings={onOpenSettings}
+            showToast={showToast}
+          />
 
           <div className="pt-2 space-y-2.5">
             <div className="text-xs font-bold text-stone-600 dark:text-zinc-400 uppercase tracking-wider">

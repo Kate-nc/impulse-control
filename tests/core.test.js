@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildAlternativesChatMessages,
   buildDebriefMessages,
+  buildExternalAlternativesPrompt,
   buildInventorySuggestionMessages,
   buildProfileSummaryMessages,
   buildRealityCheckMessages,
@@ -13,7 +15,9 @@ import {
   generateLocalInventorySuggestions,
   getSmartFreeAlternatives,
   getSmartInventoryPrompt,
+  MAX_ALTERNATIVES_CHAT_TURNS,
   normalizeAiVerdict,
+  normalizeAlternativesChatResponse,
   normalizeDebriefResponse,
   normalizeInventorySuggestions,
   parseAiJsonResponse
@@ -28,6 +32,7 @@ import {
   getConfiguredProviders,
   migrateAppState,
   resolvePrimaryProvider,
+  runProviderAlternativesChat,
   runProviderDebriefTurn,
   runProviderInventorySuggestions,
   runProviderProfileSummary,
@@ -1537,6 +1542,224 @@ describe('30-day accountability loop, soft gate snoozing, .ics reminders & AI de
     expect(verdict.realityCheck).not.toContain('Phone in bed after 10pm');
   });
 });
+
+describe('Alternatives deep-dive chat & external AI prompt handoff', () => {
+  const sampleSnapshot = {
+    name: 'Espresso machine',
+    price: 220,
+    category: 'Kitchen & Home',
+    trigger: 'aesthetic',
+    note: 'Want café lattes at home',
+    currency: '£'
+  };
+  const sampleVerdict = {
+    verdictTier: 'skip',
+    headline: 'Skip the espresso machine—you already have brew gear.',
+    realityCheck: 'Your kettle and French press already cover home coffee.',
+    ownedMatches: [{ items: ['Electric kettle', 'French press'], matchType: 'combo', howToUse: 'Brew strong coffee and froth warm milk.' }],
+    freeAlternatives: ['Borrow a Moka pot from a friend']
+  };
+  const sampleInventory = [
+    { name: 'Electric kettle', category: 'Kitchen & Home' },
+    { name: 'French press', category: 'Kitchen & Home' }
+  ];
+
+  it('builds strictly alternating multi-turn messages with de-influencing context and final-turn cap', () => {
+    const { systemPrompt, messages } = buildAlternativesChatMessages({
+      snapshot: sampleSnapshot,
+      verdict: sampleVerdict,
+      inventory: sampleInventory,
+      profile: { personalRules: ['No kitchen appliances without a 7-day wait'] },
+      conversation: [
+        { role: 'user', content: 'Walk me through using my French press for milk foam.' },
+        { role: 'assistant', content: 'Heat milk gently, pour into the press, and pump 15 times.' },
+        { role: 'user', content: 'First constraint' },
+        { role: 'user', content: 'Second constraint after retry' }
+      ]
+    });
+
+    expect(systemPrompt).toContain('STRICT DE-INFLUENCING LADDER');
+    expect(systemPrompt).toContain('No kitchen appliances without a 7-day wait');
+    expect(systemPrompt).toContain('Electric kettle');
+    expect(messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
+    expect(messages[2].content).toContain('First constraint');
+    expect(messages[2].content).toContain('Second constraint after retry');
+
+    // Final turn triggers wrap-up guidance
+    const cappedConversation = [];
+    for (let i = 0; i < MAX_ALTERNATIVES_CHAT_TURNS; i += 1) {
+      cappedConversation.push({ role: 'user', content: `Turn ${i + 1}` });
+      if (i < MAX_ALTERNATIVES_CHAT_TURNS - 1) {
+        cappedConversation.push({ role: 'assistant', content: `Reply ${i + 1}` });
+      }
+    }
+    const capped = buildAlternativesChatMessages({
+      snapshot: sampleSnapshot,
+      verdict: sampleVerdict,
+      inventory: sampleInventory,
+      conversation: cappedConversation
+    });
+    expect(capped.systemPrompt).toContain('ALWAYS TRUE on this final turn');
+    expect(capped.messages[capped.messages.length - 1].content).toContain('Final follow-up turn');
+  });
+
+  it('filters already-owned items out of suggestedOwnedItems during response normalization', () => {
+    const normalized = normalizeAlternativesChatResponse(
+      {
+        reply: 'Use your glass jar to shake warm milk for foam.',
+        actionableStep: 'Try shaking warm milk in your mason jar tomorrow morning.',
+        suggestedOwnedItems: ['French press', 'Mason jar', 'mason jar', 'Hand whisk'],
+        nudgeBack: true
+      },
+      { inventory: sampleInventory }
+    );
+
+    expect(normalized.reply).toContain('glass jar');
+    expect(normalized.actionableStep).toContain('mason jar');
+    expect(normalized.suggestedOwnedItems).toEqual(['Mason jar', 'Hand whisk']);
+    expect(normalized.nudgeBack).toBe(true);
+  });
+
+  it('does not prematurely trigger final-turn cap when retried user messages coalesce below the cap', () => {
+    const conv = [
+      { role: 'user', content: 'Turn 1' },
+      { role: 'assistant', content: 'Reply 1' },
+      { role: 'user', content: 'Turn 2' },
+      { role: 'assistant', content: 'Reply 2' },
+      { role: 'user', content: 'Turn 3' },
+      { role: 'assistant', content: 'Reply 3' },
+      { role: 'user', content: 'Turn 4 initial attempt' },
+      { role: 'user', content: 'Turn 4 retry' }
+    ];
+    const { systemPrompt, messages } = buildAlternativesChatMessages({
+      snapshot: sampleSnapshot,
+      verdict: sampleVerdict,
+      inventory: sampleInventory,
+      conversation: conv
+    });
+    expect(messages.filter((m) => m.role === 'user')).toHaveLength(4);
+    expect(systemPrompt).not.toContain('ALWAYS TRUE on this final turn');
+  });
+
+  it('coalesces before truncating so 4 completed replies plus multiple failed user submissions keep earlier constraints and still trigger final wrap-up', () => {
+    const conv = [
+      { role: 'user', content: 'Tiny kitchen constraint from turn 1' },
+      { role: 'assistant', content: 'Reply 1' },
+      { role: 'user', content: 'Turn 2' },
+      { role: 'assistant', content: 'Reply 2' },
+      { role: 'user', content: 'Turn 3' },
+      { role: 'assistant', content: 'Reply 3' },
+      { role: 'user', content: 'Turn 4' },
+      { role: 'assistant', content: 'Reply 4' },
+      { role: 'user', content: 'Turn 5 failed try 1' },
+      { role: 'user', content: 'Turn 5 failed try 2' },
+      { role: 'user', content: 'Turn 5 failed try 3' },
+      { role: 'user', content: 'Turn 5 latest attempt' }
+    ];
+    const { systemPrompt, messages } = buildAlternativesChatMessages({
+      snapshot: sampleSnapshot,
+      verdict: sampleVerdict,
+      inventory: sampleInventory,
+      conversation: conv
+    });
+
+    expect(messages[0].content).toContain('Tiny kitchen constraint from turn 1');
+    expect(messages.filter((m) => m.role === 'user')).toHaveLength(5);
+    expect(systemPrompt).toContain('ALWAYS TRUE on this final turn');
+    expect(messages[messages.length - 1].content).toContain('Final follow-up turn');
+    expect(messages[messages.length - 1].content).toContain('Turn 5 latest attempt');
+  });
+
+  it('builds a tailored external AI alternatives prompt including focus, constraints, and prior workarounds', () => {
+    const prompt = buildExternalAlternativesPrompt({
+      snapshot: sampleSnapshot,
+      verdict: sampleVerdict,
+      inventory: sampleInventory,
+      profile: { personalRules: ['No kitchen appliances without a 7-day wait'] },
+      focus: 'Cheapest repairable or secondhand option',
+      conversation: [
+        { role: 'user', content: 'I only have a tiny counter and oat milk.' },
+        {
+          role: 'assistant',
+          content: 'Shake warm oat milk in a jar.',
+          actionableStep: 'Try shaking warm oat milk in a mason jar for 3 mornings.'
+        }
+      ]
+    });
+
+    expect(prompt).toContain('DO NOT act like a shopping assistant');
+    expect(prompt).toContain('Cheapest repairable or secondhand option');
+    expect(prompt).toContain('I only have a tiny counter and oat milk.');
+    expect(prompt).toContain('WORKAROUNDS ALREADY DISCUSSED');
+    expect(prompt).toContain('Try shaking warm oat milk in a mason jar for 3 mornings.');
+    expect(prompt).toContain('Electric kettle');
+    expect(prompt).toContain('No kitchen appliances without a 7-day wait');
+  });
+
+  it('runs alternatives deep-dive chat with multi-provider auto-failover', async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('anthropic.com')) {
+        return {
+          ok: false,
+          status: 401,
+          text: async () => JSON.stringify({ error: { type: 'authentication_error', message: 'Bad key' } })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      reply: '1. Brew double-strength coffee in your French press. 2. Warm oat milk and shake in your mason jar.',
+                      actionableStep: 'Test the French press + jar latte for 3 mornings.',
+                      suggestedOwnedItems: ['Mason jar', 'Electric kettle'],
+                      nudgeBack: false
+                    })
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      };
+    };
+
+    try {
+      const chatMessages = buildAlternativesChatMessages({
+        snapshot: sampleSnapshot,
+        verdict: sampleVerdict,
+        inventory: sampleInventory,
+        conversation: [{ role: 'user', content: 'I also have a mason jar—how do I make a latte?' }]
+      });
+
+      const result = await runProviderAlternativesChat({
+        apiKeys: { anthropic: 'sk-ant-bad', gemini: 'AIza-good' },
+        settings: {
+          aiProvider: 'anthropic',
+          models: { anthropic: 'claude-haiku-5-5', gemini: 'gemini-4-hydrogen' },
+          autoFailover: true
+        },
+        chatMessages,
+        inventory: sampleInventory
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.providerUsed).toBe('gemini');
+      expect(result.failedOverFrom.provider).toBe('anthropic');
+      expect(result.response.actionableStep).toContain('3 mornings');
+      expect(result.response.suggestedOwnedItems).toEqual(['Mason jar']);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+});
+
 
 
 

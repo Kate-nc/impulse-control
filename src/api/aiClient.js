@@ -3,6 +3,7 @@ import { normalizeProfile } from '../utils/profileImport.js';
 import { getSmartInventoryPrompt } from './fallback.js';
 import {
   normalizeAiVerdict,
+  normalizeAlternativesChatResponse,
   normalizeDebriefResponse,
   normalizeInventorySuggestions,
   normalizeProfileSummary,
@@ -551,5 +552,30 @@ export async function runProviderProfileSummary({
     summary: result.payload.summary
   };
 }
+
+export async function runProviderAlternativesChat({
+  apiKeys = {},
+  settings = {},
+  chatMessages,
+  inventory = [],
+  signal
+}) {
+  const result = await runProviderJsonRequest({
+    apiKeys,
+    settings,
+    systemPrompt: chatMessages.systemPrompt,
+    messages: chatMessages.messages,
+    temperature: 0.7,
+    timeoutMs: 22000,
+    signal,
+    transform: (parsed) => normalizeAlternativesChatResponse(parsed, { inventory })
+  });
+  if (!result.ok) return result;
+  return {
+    ...result,
+    response: result.payload
+  };
+}
+
 
 
