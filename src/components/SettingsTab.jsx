@@ -188,6 +188,7 @@ export function SettingsTab({
           Array.isArray(parsed.inventory) ||
           Array.isArray(parsed.coolingList) ||
           Array.isArray(parsed.history) ||
+          (parsed.profile && typeof parsed.profile === 'object') ||
           (parsed.settings && typeof parsed.settings === 'object');
         if (!hasKnownField) {
           throw new Error('Missing Hold On. backup fields');
@@ -198,7 +199,8 @@ export function SettingsTab({
           counts: {
             inventory: Array.isArray(parsed.inventory) ? parsed.inventory.length : 0,
             coolingList: Array.isArray(parsed.coolingList) ? parsed.coolingList.length : 0,
-            history: Array.isArray(parsed.history) ? parsed.history.length : 0
+            history: Array.isArray(parsed.history) ? parsed.history.length : 0,
+            hasProfile: Boolean(parsed.profile && typeof parsed.profile === 'object')
           }
         });
       } catch {
@@ -811,7 +813,13 @@ export function SettingsTab({
             <p className="text-amber-900 dark:text-amber-300">
               Found <strong>{pendingImport.counts.inventory}</strong> inventory items,{' '}
               <strong>{pendingImport.counts.coolingList}</strong> cooling-off items, and{' '}
-              <strong>{pendingImport.counts.history}</strong> history records.
+              <strong>{pendingImport.counts.history}</strong> history records
+              {pendingImport.counts.hasProfile ? (
+                <>
+                  , plus your <strong>Patterns profile</strong>
+                </>
+              ) : null}
+              .
             </p>
             <div className="flex flex-wrap gap-2">
               <button

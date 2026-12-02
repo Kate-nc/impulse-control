@@ -125,6 +125,63 @@ function resolveOwnedItemName(candidate, inventoryEntries) {
   return bestMatch;
 }
 
+function formatOutcomeDetail(detail, currency) {
+  if (typeof detail === 'string') return sanitizePromptText(detail);
+  if (!detail || typeof detail !== 'object') return '';
+  const bits = [];
+  if (detail.price > 0) bits.push(formatMoney(detail.price, currency));
+  if (detail.usage) bits.push(`usage: ${sanitizePromptText(detail.usage)}`);
+  if (Array.isArray(detail.reasons) && detail.reasons.length > 0) {
+    bits.push(detail.reasons.slice(0, 2).map(sanitizePromptText).join(', '));
+  }
+  if (detail.note) bits.push(`"${sanitizePromptText(detail.note).slice(0, 80)}"`);
+  const name = sanitizePromptText(detail.name);
+  return bits.length > 0 ? `${name} (${bits.join('; ')})` : name;
+}
+
+function buildProfilePromptBlock(profile) {
+  if (!profile || typeof profile !== 'object') return '';
+  const lines = [];
+  if (Array.isArray(profile.personalTriggers) && profile.personalTriggers.length > 0) {
+    lines.push(
+      `- Known personal triggers: ${profile.personalTriggers.slice(0, 10).map(sanitizePromptText).join(', ')}`
+    );
+  }
+  if (Array.isArray(profile.dangerZones) && profile.dangerZones.length > 0) {
+    lines.push(
+      `- Danger zones (apps/stores/times): ${profile.dangerZones.slice(0, 8).map(sanitizePromptText).join(', ')}`
+    );
+  }
+  if (Array.isArray(profile.regretPatterns) && profile.regretPatterns.length > 0) {
+    lines.push(
+      `- Why they usually regret purchases: ${profile.regretPatterns.slice(0, 8).map(sanitizePromptText).join(', ')}`
+    );
+  }
+  if (Array.isArray(profile.worthItTraits) && profile.worthItTraits.length > 0) {
+    lines.push(
+      `- What actually makes a purchase worth it for them: ${profile.worthItTraits.slice(0, 8).map(sanitizePromptText).join(', ')}`
+    );
+  }
+  if (Array.isArray(profile.personalRules) && profile.personalRules.length > 0) {
+    lines.push(
+      `- Self-set rules/guardrails to enforce: ${profile.personalRules.slice(0, 8).map((r) => `"${sanitizePromptText(r)}"`).join('; ')}`
+    );
+  }
+  if (typeof profile.aiBaselineSummary === 'string' && profile.aiBaselineSummary.trim()) {
+    lines.push(`- Personal baseline summary: ${sanitizePromptText(profile.aiBaselineSummary).slice(0, 650)}`);
+  }
+  if (Array.isArray(profile.learnedTakeaways) && profile.learnedTakeaways.length > 0) {
+    const recent = profile.learnedTakeaways
+      .slice(0, 6)
+      .map((t) => sanitizePromptText(typeof t === 'string' ? t : t?.text))
+      .filter(Boolean);
+    if (recent.length > 0) {
+      lines.push(`- Lessons from past 30-day check-ins: ${recent.map((t) => `"${t}"`).join('; ')}`);
+    }
+  }
+  return lines.join('\n');
+}
+
 export function buildRealityCheckMessages({
   snapshot,
   hourlyWage,
@@ -134,7 +191,8 @@ export function buildRealityCheckMessages({
   goalName = '',
   goalTarget = 0,
   monthlyBudget = 0,
-  insights = {}
+  insights = {},
+  profile = null
 }) {
   const triggerObj = TRIGGERS.find((t) => t.id === snapshot.trigger);
   const toneInstruction =
@@ -209,14 +267,39 @@ export function buildRealityCheckMessages({
       ? `- User's #1 historical trigger overall: ${insights.topTrigger.label} (${insights.topTrigger.boughtCount} bought, ${insights.topTrigger.regretCount} regretted)`
       : '';
 
+  const regretDetailSource =
+    Array.isArray(insights.categoryRegretDetails) && insights.categoryRegretDetails.length > 0
+      ? insights.categoryRegretDetails
+      : Array.isArray(insights.categoryRegrets)
+        ? insights.categoryRegrets
+        : [];
   const regretLine =
-    Array.isArray(insights.categoryRegrets) && insights.categoryRegrets.length > 0
-      ? `- Past purchases in ${snapshot.category} the user REGRETTED: ${insights.categoryRegrets.join(', ')}`
+    regretDetailSource.length > 0
+      ? `- Past purchases in ${snapshot.category} the user REGRETTED: ${regretDetailSource
+          .map((d) => formatOutcomeDetail(d, snapshot.currency))
+          .filter(Boolean)
+          .join('; ')}`
       : '';
 
+  const worthItDetailSource =
+    Array.isArray(insights.categoryWorthItDetails) && insights.categoryWorthItDetails.length > 0
+      ? insights.categoryWorthItDetails
+      : Array.isArray(insights.categoryWorthIts)
+        ? insights.categoryWorthIts
+        : [];
   const worthItLine =
-    Array.isArray(insights.categoryWorthIts) && insights.categoryWorthIts.length > 0
-      ? `- Past purchases in ${snapshot.category} rated WORTH IT: ${insights.categoryWorthIts.join(', ')}`
+    worthItDetailSource.length > 0
+      ? `- Past purchases in ${snapshot.category} rated WORTH IT: ${worthItDetailSource
+          .map((d) => formatOutcomeDetail(d, snapshot.currency))
+          .filter(Boolean)
+          .join('; ')}`
+      : '';
+
+  const topReasonsLine =
+    Array.isArray(insights.topRegretReasons) && insights.topRegretReasons.length > 0
+      ? `- Most common reasons past purchases were regretted: ${insights.topRegretReasons
+          .map((r) => `${sanitizePromptText(r.reason)} (${r.count}x)`)
+          .join(', ')}`
       : '';
 
   const personalContextLines = [
@@ -226,7 +309,8 @@ export function buildRealityCheckMessages({
     triggerStatLine,
     topTriggerLine,
     regretLine,
-    worthItLine
+    worthItLine,
+    topReasonsLine
   ]
     .filter(Boolean)
     .join('\n');
@@ -253,6 +337,8 @@ export function buildRealityCheckMessages({
   const combinedContext =
     [personalContextLines, coolingOffContextLines].filter(Boolean).join('\n') || 'No personal history logged yet.';
 
+  const profileBlock = buildProfilePromptBlock(profile);
+
   const systemPrompt = `You are "Hold On.", an honest, concise impulse-buying coach.
 Your job is to protect the user's time, money, and goals while staying credible enough that they trust your verdict. Most users open this app because they already suspect an urge is impulsive—so default to a pause unless there is a genuine urgent need.
 
@@ -261,7 +347,7 @@ Voice & Tone: ${toneInstruction}
 
 === DECISION RUBRIC ===
 Pick one verdictTier:
-1. "skip" (Strong Skip): Emotional/urgency trigger (boredom, stress, FOMO, aesthetic) OR weak excuse, PLUS at least one red flag (overlapping owned item or strong DIY combo from inventory, over monthly budget, high cost-per-use, big dent in savings goal, past category regret, or similar items already in Cooling-Off). Set recommendedPauseHours to 72 or 168.
+1. "skip" (Strong Skip): Emotional/urgency trigger (boredom, stress, FOMO, aesthetic) OR weak excuse, PLUS at least one red flag (overlapping owned item or strong DIY combo from inventory, over monthly budget, high cost-per-use, big dent in savings goal, past category regret, violating a user's self-set personal rule, or similar items already in Cooling-Off). Set recommendedPauseHours to 72 or 168.
 2. "pause" (Pause & Test First — Default): Borderline wants, non-urgent "real problem" buys, upgrade-itis, FOMO on something plausible, or pricey items that can wait. Set recommendedPauseHours to: 24 (<1.5h work / quick sleep-on-it), 72 (standard / prove-it test / let sale expire), or 168 (>5h work / over budget / high-regret pattern).
 3. "reasonable" (Urgent / Essential Need): Strictly for genuine urgent or daily-essential needs that cannot reasonably wait (e.g., broken work/health/home staple), with NO direct duplicate in owned inventory (unless replacing a broken or depleted item) and sensible cost. Never hype the buy—guard against upsells and overpaying. Set recommendedPauseHours to 0.
 
@@ -269,8 +355,9 @@ Pick one verdictTier:
 1. Keep every field crisp and non-repetitive—do NOT repeat the same fact across fields.
 2. Work hours are already shown in the UI header. ONLY mention work hours in "realityCheck" when the time cost is a genuinely sharp deterrent; omit it for justified or modest purchases.
 3. In "realityCheck" (2-3 short sentences, max 45 words):
-   - Pick the 1-2 sharpest leverage points (never recite stats like a checklist).
+   - Pick the 1-2 sharpest leverage points (never recite stats or the user's profile like a checklist).
    - If the user wrote an excuse/note, directly stress-test its hidden assumption here.
+   - If the user's personal impulse profile (rules, regret patterns, danger zones, or 30-day check-in lessons) directly applies to THIS item, call out that specific pattern by name!
    - If the Cooling-Off list shows similar items or high parked spend, call out the pattern.
 4. Inventory DIY alternatives & honesty ("ownedMatches" vs. "inventoryPrompt"):
    - First break the urge down into its underlying job-to-be-done (e.g., "organiser" -> planning tasks/schedules; "coffee machine" -> making café-style drinks at home; "laptop stand" -> raising screen height).
@@ -307,20 +394,18 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary) matching th
   "thirtyDayForecast": "1 short sentence, max 22 words"
 }`;
 
-  const userPrompt = `=== ITEM UNDER REVIEW ===
-${itemLines}
+  const promptSections = [
+    `=== ITEM UNDER REVIEW ===\n${itemLines}`,
+    `=== PERSONAL & SPENDING CONTEXT ===\n${combinedContext}`
+  ];
+  if (profileBlock) {
+    promptSections.push(`=== USER'S PERSONAL IMPULSE PROFILE & PATTERNS ===\n${profileBlock}`);
+  }
+  promptSections.push(
+    `=== WHAT THE USER ALREADY OWNS ===\nSame category (${snapshot.category}):\n${sameCategoryOwnedText}\n\nOther categories (actively check for cross-category DIY combos or repurposing):\n${otherCategoryOwnedText}`
+  );
 
-=== PERSONAL & SPENDING CONTEXT ===
-${combinedContext}
-
-=== WHAT THE USER ALREADY OWNS ===
-Same category (${snapshot.category}):
-${sameCategoryOwnedText}
-
-Other categories (actively check for cross-category DIY combos or repurposing):
-${otherCategoryOwnedText}`;
-
-  return { systemPrompt, userPrompt };
+  return { systemPrompt, userPrompt: promptSections.join('\n\n') };
 }
 
 export function buildRealityCheckPrompt(params) {
@@ -583,4 +668,188 @@ export function normalizeInventorySuggestions(
 
   return normalized;
 }
+
+export function buildDebriefMessages({
+  entry,
+  checkIn = {},
+  profile = null,
+  currency = '£',
+  bluntness = 'playful',
+  conversation = [],
+  requestWrapUp = false
+}) {
+  const triggerObj = TRIGGERS.find((t) => t.id === entry?.trigger);
+  const toneInstruction =
+    {
+      gentle: 'Warm, reflective, curious, and completely shame-free.',
+      playful: 'Perceptive, candid, warm friend who spots patterns without lecturing.',
+      savage: 'Direct, incisive, witty truth-teller—still genuinely helpful and never cruel.'
+    }[bluntness] || 'Perceptive, candid, warm friend who spots patterns without lecturing.';
+
+  const daysAgo = entry?.resolvedAt
+    ? Math.max(1, Math.floor((Date.now() - entry.resolvedAt) / 86400000))
+    : 30;
+  const ratingLabel =
+    { worth_it: 'Worth it', meh: 'Meh', regret: 'Regret' }[checkIn.rating] || 'Unrated';
+  const reasonsList =
+    Array.isArray(checkIn.reasons) && checkIn.reasons.length > 0
+      ? checkIn.reasons.map(sanitizePromptText).join(', ')
+      : 'None selected';
+
+  const purchaseSummary = [
+    `- Item: "${sanitizePromptText(entry?.name)}" (${formatMoney(entry?.price, currency)}, ${entry?.category || 'Other'})`,
+    `- Bought: ~${daysAgo} days ago`,
+    `- Original trigger: ${triggerObj ? triggerObj.label : entry?.trigger || 'unknown'}`,
+    entry?.note ? `- Original excuse when buying: "${sanitizePromptText(entry.note)}"` : '',
+    entry?.estimatedUses > 0 ? `- Originally estimated: ${entry.estimatedUses} uses/year` : '',
+    entry?.thirtyDayForecast ? `- Original 30-day forecast: "${sanitizePromptText(entry.thirtyDayForecast)}"` : '',
+    `- 30-day verdict: ${ratingLabel}`,
+    checkIn.usageLabel ? `- Actual usage: ${sanitizePromptText(checkIn.usageLabel)}` : '',
+    `- Reasons selected: ${reasonsList}`,
+    checkIn.note ? `- User's check-in note: "${sanitizePromptText(checkIn.note)}"` : ''
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const profileBlock = buildProfilePromptBlock(profile);
+  const userTurnCount = (Array.isArray(conversation) ? conversation : []).filter((m) => m.role === 'user').length;
+
+  const systemPrompt = `You are "Hold On.", helping the user do a brief, honest 30-day debrief on a purchase they made.
+Voice: ${toneInstruction}
+
+=== GOAL ===
+Help the user spot the REAL pattern behind why this purchase turned out "${ratingLabel}" (expectation vs. reality, hidden trigger, fantasy-self, or what made it genuinely worth it) so future impulse checks get sharper.
+Keep the debrief tight—2 to 3 back-and-forth turns max, never preachy or repetitive.
+
+=== PURCHASE & 30-DAY CHECK-IN ===
+${purchaseSummary}
+${profileBlock ? `\n=== EXISTING USER PATTERNS ===\n${profileBlock}` : ''}
+
+=== RULES ===
+1. "reply": 2-3 crisp sentences max.
+   - If this is the opening turn (no conversation yet): reflect one sharp contrast (e.g., excuse/estimate vs actual usage) and ask ONE specific, easy-to-answer follow-up question.
+   - If the user already answered 1-2 questions OR asked to wrap up: summarize the insight warmly and concisely—don't keep dragging the chat out.
+2. "suggestedTakeaway": When you have enough clarity (usually after 1-2 user replies, or immediately if obvious / wrapping up), write 1 concrete, actionable 1st-person or 2nd-person lesson (max 20 words, e.g., "Pause 7 days on kitchen gadgets that require extra cleanup—novelty fades fast."). Otherwise "".
+3. "suggestedRule": Optional crisp personal guardrail (max 14 words) ONLY if it adds something not already in their rules, else "".
+4. "suggestedRegretPattern": Optional short tag (2-6 words) ONLY if this was Regret/Meh and reveals a distinct new pattern not already listed, else "".
+5. "isReadyToWrap": true once you have a solid takeaway or after 2+ user replies.
+
+Respond ONLY with valid raw JSON (no markdown fences, no commentary):
+{
+  "reply": "Your concise follow-up question or closing reflection",
+  "suggestedTakeaway": "Concrete 1-sentence lesson when ready, else empty string",
+  "suggestedRule": "Optional short guardrail, else empty string",
+  "suggestedRegretPattern": "Optional short regret pattern tag, else empty string",
+  "isReadyToWrap": false
+}`;
+
+  const messages = [];
+  const pushCoalesced = (role, content) => {
+    const cleaned = String(content || '').trim();
+    if (!cleaned) return;
+    const prev = messages[messages.length - 1];
+    if (prev && prev.role === role) {
+      prev.content = `${prev.content}\n\n${cleaned}`;
+    } else {
+      messages.push({ role, content: cleaned });
+    }
+  };
+
+  if (!Array.isArray(conversation) || conversation.length === 0) {
+    pushCoalesced('user', 'Start my 30-day debrief for this purchase with one sharp, helpful question.');
+  } else {
+    // Prefix first turn so both Anthropic and Gemini start with a user message
+    pushCoalesced('user', 'Start my 30-day debrief for this purchase.');
+    for (const msg of conversation.slice(-8)) {
+      if (!msg || typeof msg.content !== 'string' || !msg.content.trim()) continue;
+      pushCoalesced(msg.role === 'assistant' ? 'assistant' : 'user', msg.content);
+    }
+    if (requestWrapUp || userTurnCount >= 3) {
+      pushCoalesced(
+        'user',
+        'Please wrap up this debrief now and distill 1 concrete takeaway I can save to my Patterns profile.'
+      );
+    } else if (messages[messages.length - 1]?.role !== 'user') {
+      pushCoalesced('user', 'Continue the debrief with one brief follow-up or takeaway.');
+    }
+  }
+
+  return { systemPrompt, messages };
+}
+
+export function normalizeDebriefResponse(parsed) {
+  const reply =
+    (typeof parsed?.reply === 'string' && parsed.reply.trim()) ||
+    'What stood out most about how this purchase actually fit into your week compared to what you pictured?';
+  const suggestedTakeaway =
+    typeof parsed?.suggestedTakeaway === 'string' ? sanitizePromptText(parsed.suggestedTakeaway).slice(0, 200) : '';
+  const suggestedRule =
+    typeof parsed?.suggestedRule === 'string' ? sanitizePromptText(parsed.suggestedRule).slice(0, 140) : '';
+  const suggestedRegretPattern =
+    typeof parsed?.suggestedRegretPattern === 'string'
+      ? sanitizePromptText(parsed.suggestedRegretPattern).slice(0, 100)
+      : '';
+  const isReadyToWrap = Boolean(parsed?.isReadyToWrap) || Boolean(suggestedTakeaway);
+
+  return {
+    reply,
+    suggestedTakeaway,
+    suggestedRule,
+    suggestedRegretPattern,
+    isReadyToWrap
+  };
+}
+
+export function buildProfileSummaryMessages({
+  profile = {},
+  ratedPurchases = [],
+  currency = '£'
+}) {
+  const profileBlock = buildProfilePromptBlock({ ...profile, aiBaselineSummary: '' });
+  const ratedLines = (Array.isArray(ratedPurchases) ? ratedPurchases : [])
+    .slice(0, 20)
+    .map((h) => {
+      const rating = h.regretRating === 'worth_it' ? 'WORTH IT' : h.regretRating === 'meh' ? 'MEH' : 'REGRET';
+      const detail = formatOutcomeDetail(
+        {
+          name: h.name,
+          price: h.price,
+          usage: h.checkInUsage || '',
+          reasons: h.checkInReasons || [],
+          note: h.checkInNote || ''
+        },
+        currency
+      );
+      return `- [${rating}] ${detail} (${h.category || 'Other'})`;
+    })
+    .join('\n');
+
+  const systemPrompt = `You are "Hold On.", an impulse-buying coach.
+Synthesize the user's self-reported triggers, danger zones, regret patterns, worth-it traits, personal rules, and rated past purchases into a crisp, high-signal 2-4 sentence coaching brief ("summary") written in the 2nd person ("You tend to...").
+Focus on actionable blind spots and what consistently predicts a happy vs. regretted buy. Do NOT invent facts not present in the input.
+
+Respond ONLY with valid raw JSON:
+{
+  "summary": "2-4 crisp sentences (max 90 words)"
+}`;
+
+  const userPrompt = `=== USER'S PATTERNS INPUT ===
+${profileBlock || 'No structured tags selected yet.'}
+
+=== RATED PAST & BASELINE PURCHASES ===
+${ratedLines || 'None logged yet.'}`;
+
+  return { systemPrompt, userPrompt };
+}
+
+export function normalizeProfileSummary(parsed) {
+  const summary =
+    typeof parsed?.summary === 'string'
+      ? parsed.summary.trim().slice(0, 1200)
+      : typeof parsed?.aiBaselineSummary === 'string'
+        ? parsed.aiBaselineSummary.trim().slice(0, 1200)
+        : '';
+  return { summary };
+}
+
 

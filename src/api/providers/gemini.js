@@ -60,6 +60,7 @@ export async function callGeminiGenerateContent({
   prompt,
   systemPrompt,
   userPrompt,
+  messages,
   temperature = 0.8,
   expectJson = true,
   signal,
@@ -75,8 +76,18 @@ export async function callGeminiGenerateContent({
     generationConfig.thinkingConfig = { thinkingLevel: 'low' };
   }
 
+  const contents =
+    Array.isArray(messages) && messages.length > 0
+      ? messages
+          .filter((m) => m && typeof m.content === 'string' && m.content.trim())
+          .map((m) => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: m.content }]
+          }))
+      : [{ parts: [{ text: userPrompt || prompt || '' }] }];
+
   const body = {
-    contents: [{ parts: [{ text: userPrompt || prompt || '' }] }],
+    contents,
     generationConfig
   };
   if (systemPrompt) {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildDebriefMessages,
   buildInventorySuggestionMessages,
+  buildProfileSummaryMessages,
   buildRealityCheckMessages,
   buildRealityCheckPrompt,
   detectExcusePattern,
@@ -12,6 +14,7 @@ import {
   getSmartFreeAlternatives,
   getSmartInventoryPrompt,
   normalizeAiVerdict,
+  normalizeDebriefResponse,
   normalizeInventorySuggestions,
   parseAiJsonResponse
 } from '../src/api/gemini.js';
@@ -25,7 +28,9 @@ import {
   getConfiguredProviders,
   migrateAppState,
   resolvePrimaryProvider,
+  runProviderDebriefTurn,
   runProviderInventorySuggestions,
+  runProviderProfileSummary,
   runProviderRealityCheck
 } from '../src/api/aiClient.js';
 import { DEFAULT_STATE } from '../src/data/catalog.js';
@@ -33,10 +38,23 @@ import {
   computeHistoryInsights,
   computeMonthlySpend,
   computeSkipStreak,
+  getActionableRegretCheckIns,
   getPendingRegretCheckIns,
+  getUpcomingRegretCheckIns,
   mergeBackupData
 } from '../src/utils/analytics.js';
-import { formatCountdown, formatHours, formatMoney, normalizeSafeUrl } from '../src/utils/format.js';
+import {
+  buildThirtyDayCheckInIcs,
+  formatCountdown,
+  formatHours,
+  formatMoney,
+  normalizeSafeUrl
+} from '../src/utils/format.js';
+import {
+  buildExternalAuditPrompt,
+  mergeProfiles,
+  parseExternalProfileInput
+} from '../src/utils/profileImport.js';
 
 describe('format helpers', () => {
   it('formats whole and fractional currency values cleanly', () => {
@@ -1108,4 +1126,417 @@ describe('Likely-Also-Owned suggestions (AI + offline fallback + dismissals)', (
     expect(merged.dismissedSuggestions).toEqual(['Milk frother', 'Lint roller']);
   });
 });
+
+describe('Patterns profile, external AI handoff & baseline seed isolation', () => {
+  it('parses fenced JSON from an external AI agent including baseline past purchases', () => {
+    const pasted = `Here is your personalized baseline!
+\`\`\`json
+{
+  "personalTriggers": ["Late-night scrolling", "Post-work stress"],
+  "dangerZones": ["Amazon after 10pm", "TikTok Shop"],
+  "regretPatterns": ["Novelty wore off within a week", "Too annoying to use or clean"],
+  "worthItTraits": ["Used daily or weekly"],
+  "personalRules": ["No clothes shopping after 9pm"],
+  "aiBaselineSummary": "You impulse shop late at night to decompress after long workdays.",
+  "pastPurchases": [
+    {
+      "name": "Electric juicer",
+      "price": 85,
+      "category": "Kitchen & Home",
+      "trigger": "fomo",
+      "regretRating": "regret",
+      "usage": "rarely",
+      "reasons": ["Too annoying to use/clean"],
+      "note": "Used twice then shoved in a cupboard"
+    }
+  ]
+}
+\`\`\`
+Hope this helps!`;
+
+    const parsed = parseExternalProfileInput(pasted);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.mode).toBe('json');
+    expect(parsed.profile.personalTriggers).toEqual(['Late-night scrolling', 'Post-work stress']);
+    expect(parsed.profile.dangerZones).toEqual(['Amazon after 10pm', 'TikTok Shop']);
+    expect(parsed.profile.personalRules).toEqual(['No clothes shopping after 9pm']);
+    expect(parsed.profile.aiBaselineSummary).toContain('impulse shop late at night');
+    expect(parsed.pastPurchases).toHaveLength(1);
+    expect(parsed.pastPurchases[0].isBaselineSeed).toBe(true);
+    expect(parsed.pastPurchases[0].regretRating).toBe('regret');
+    expect(parsed.pastPurchases[0].checkInUsage).toBe('rarely');
+    expect(parsed.pastPurchases[0].checkInReasons).toEqual(['Too annoying to use/clean']);
+  });
+
+  it('gracefully imports plain-text external AI summaries without JSON', () => {
+    const parsed = parseExternalProfileInput(
+      'I usually buy hobby gear for a fantasy version of myself on Sunday nights.'
+    );
+    expect(parsed.ok).toBe(true);
+    expect(parsed.mode).toBe('text');
+    expect(parsed.profile.aiBaselineSummary).toContain('fantasy version of myself');
+    expect(parsed.pastPurchases).toEqual([]);
+  });
+
+  it('generates tailored external AI prompts for both orders and interview modes', () => {
+    const ordersPrompt = buildExternalAuditPrompt('orders', { currency: '$' });
+    const interviewPrompt = buildExternalAuditPrompt('interview', { currency: '£' });
+    expect(ordersPrompt).toContain('order lists');
+    expect(ordersPrompt).toContain('prices in $');
+    expect(interviewPrompt).toContain('6–8 questions');
+    expect(interviewPrompt).toContain('"personalRules"');
+  });
+
+  it('merges and deduplicates profiles across backups and state migration', () => {
+    const migrated = migrateAppState({ apiKey: 'AIza-old', inventory: [] }, DEFAULT_STATE);
+    expect(migrated.profile.personalTriggers).toEqual([]);
+    expect(migrated.profile.learnedTakeaways).toEqual([]);
+
+    const mergedProfile = mergeProfiles(
+      { personalTriggers: ['Late-night scrolling'], personalRules: ['Wait 7d on hobby gear'] },
+      { personalTriggers: ['late-night scrolling', 'Payday splurge'], dangerZones: ['TikTok Shop'] },
+      'merge'
+    );
+    expect(mergedProfile.personalTriggers).toEqual(['Late-night scrolling', 'Payday splurge']);
+    expect(mergedProfile.dangerZones).toEqual(['TikTok Shop']);
+    expect(mergedProfile.personalRules).toEqual(['Wait 7d on hobby gear']);
+
+    const mergedBackup = mergeBackupData(
+      { ...DEFAULT_STATE, profile: { ...DEFAULT_STATE.profile, personalTriggers: ['Late-night scrolling'] } },
+      { profile: { personalTriggers: ['Payday splurge'], personalRules: ['No phone shopping in bed'] } },
+      'merge',
+      DEFAULT_STATE.settings
+    );
+    expect(mergedBackup.profile.personalTriggers).toEqual(['Late-night scrolling', 'Payday splurge']);
+    expect(mergedBackup.profile.personalRules).toEqual(['No phone shopping in bed']);
+  });
+
+  it('isolates baseline seed purchases from monthly budget and skip streak while still feeding regret insights', () => {
+    const now = new Date('2026-06-15T12:00:00Z').getTime();
+    const history = [
+      {
+        id: 'live-skip-1',
+        name: 'Fancy lamp',
+        price: 50,
+        category: 'Home Decor',
+        trigger: 'aesthetic',
+        outcome: 'skipped',
+        resolvedAt: now - 1 * 86400 * 1000
+      },
+      {
+        id: 'live-skip-2',
+        name: 'Scented candle',
+        price: 25,
+        category: 'Home Decor',
+        trigger: 'boredom',
+        outcome: 'skipped',
+        resolvedAt: now - 2 * 86400 * 1000
+      },
+      {
+        id: 'base-regret-1',
+        name: 'Electric juicer',
+        price: 200,
+        category: 'Kitchen & Home',
+        trigger: 'fomo',
+        outcome: 'bought',
+        isBaselineSeed: true,
+        regretRating: 'regret',
+        checkInUsage: 'rarely',
+        checkInReasons: ['Too annoying to use/clean'],
+        checkInNote: 'Sat in the back of the cupboard',
+        resolvedAt: now - 3 * 86400 * 1000
+      }
+    ];
+
+    expect(computeMonthlySpend(history, now)).toBe(0);
+    expect(computeSkipStreak(history)).toBe(2);
+    expect(getPendingRegretCheckIns(history, now, 30)).toEqual([]);
+    expect(getUpcomingRegretCheckIns(history, now, 30)).toEqual([]);
+
+    const insights = computeHistoryInsights(history, 'Kitchen & Home', now, 'fomo');
+    expect(insights.categoryRegrets).toEqual(['Electric juicer']);
+    expect(insights.categoryRegretDetails[0].reasons).toEqual(['Too annoying to use/clean']);
+    expect(insights.topRegretReasons).toEqual([{ reason: 'Too annoying to use/clean', count: 1 }]);
+  });
+});
+
+describe('30-day accountability loop, soft gate snoozing, .ics reminders & AI debrief', () => {
+  it('filters actionable vs snoozed overdue check-ins and computes upcoming check-ins', () => {
+    const now = new Date('2026-06-15T12:00:00Z').getTime();
+    const history = [
+      {
+        id: 'overdue-active',
+        name: 'Bread maker',
+        price: 110,
+        category: 'Kitchen & Home',
+        outcome: 'bought',
+        resolvedAt: now - 35 * 86400 * 1000
+      },
+      {
+        id: 'overdue-snoozed',
+        name: 'Beige loafers',
+        price: 75,
+        category: 'Wardrobe & Shoes',
+        outcome: 'bought',
+        resolvedAt: now - 32 * 86400 * 1000,
+        checkInSnoozedUntil: now + 12 * 3600 * 1000
+      },
+      {
+        id: 'upcoming-item',
+        name: 'Desk mat',
+        price: 30,
+        category: 'Tech & Desk',
+        outcome: 'bought',
+        resolvedAt: now - 10 * 86400 * 1000
+      }
+    ];
+
+    expect(getPendingRegretCheckIns(history, now, 30).map((h) => h.id)).toEqual([
+      'overdue-active',
+      'overdue-snoozed'
+    ]);
+    expect(getActionableRegretCheckIns(history, now, 30).map((h) => h.id)).toEqual(['overdue-active']);
+    // After snooze expires, both are actionable again
+    expect(getActionableRegretCheckIns(history, now + 24 * 3600 * 1000, 30).map((h) => h.id)).toEqual([
+      'overdue-active',
+      'overdue-snoozed'
+    ]);
+
+    const upcoming = getUpcomingRegretCheckIns(history, now, 30);
+    expect(upcoming).toHaveLength(1);
+    expect(upcoming[0].id).toBe('upcoming-item');
+    expect(upcoming[0].daysRemaining).toBe(20);
+  });
+
+  it('builds a valid Day-30 calendar reminder (.ics) with original excuse and forecast', () => {
+    const ics = buildThirtyDayCheckInIcs(
+      {
+        id: 'hist-123',
+        name: 'Electric mug warmer',
+        price: 45,
+        note: '20% off until midnight',
+        estimatedUses: 100,
+        thirtyDayForecast: 'Ends up unplugged behind your monitor.',
+        resolvedAt: Date.now()
+      },
+      '£'
+    );
+    expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).toContain('Hold On. 30-Day Check-In: Electric mug warmer (£45)');
+    expect(ics).toContain('20% off until midnight');
+    expect(ics).toContain('Ends up unplugged behind your monitor.');
+    expect(ics).toContain('END:VCALENDAR');
+  });
+
+  it('injects personal impulse profile and regret details into Live AI prompts and Offline fallback verdicts', () => {
+    const profile = {
+      personalTriggers: ['Late-night scrolling'],
+      dangerZones: ['Amazon after 10pm'],
+      regretPatterns: ['Bought for fantasy-self'],
+      worthItTraits: ['Used daily'],
+      personalRules: ['No kitchen gadgets over £40 without a 7-day wait'],
+      aiBaselineSummary: 'Tends to buy aspirational kitchen gear when tired.',
+      learnedTakeaways: [{ id: 'tk-1', text: 'Skip single-use kitchen appliances—cleanup kills the habit.' }]
+    };
+
+    const { userPrompt } = buildRealityCheckMessages({
+      snapshot: {
+        name: 'Pasta maker attachment',
+        price: 75,
+        category: 'Kitchen & Home',
+        trigger: 'aesthetic',
+        note: 'Found on Amazon late tonight',
+        url: 'https://amazon.co.uk/pasta',
+        estimatedUses: 4,
+        hoursWorked: 3.75,
+        currency: '£'
+      },
+      hourlyWage: 20,
+      bluntness: 'playful',
+      inventory: [],
+      insights: {
+        categoryRegretDetails: [
+          { name: 'Electric juicer', price: 85, usage: '1–2 times', reasons: ['Too annoying to use/clean'], note: '' }
+        ],
+        topRegretReasons: [{ reason: 'Too annoying to use/clean', count: 2 }]
+      },
+      profile
+    });
+
+    expect(userPrompt).toContain("USER'S PERSONAL IMPULSE PROFILE & PATTERNS");
+    expect(userPrompt).toContain('Amazon after 10pm');
+    expect(userPrompt).toContain('No kitchen gadgets over £40 without a 7-day wait');
+    expect(userPrompt).toContain('Skip single-use kitchen appliances');
+    expect(userPrompt).toContain('Too annoying to use/clean');
+
+    const offlineVerdict = generateFallbackVerdict({
+      item: 'Kitchen pasta maker',
+      price: 75,
+      category: 'Kitchen & Home',
+      trigger: 'aesthetic',
+      note: 'Saw it on Amazon tonight',
+      url: 'https://amazon.co.uk/pasta',
+      hoursWorked: 3.75,
+      currency: '£',
+      bluntness: 'playful',
+      inventory: [],
+      profile
+    });
+
+    expect(offlineVerdict.verdictTier).toBe('skip');
+    expect(offlineVerdict.realityCheck).toContain('No kitchen gadgets over £40 without a 7-day wait');
+    expect(offlineVerdict.realityCheck).toContain('Amazon after 10pm');
+  });
+
+  it('runs multi-turn 30-day AI debriefs and normalizes takeaways & rules cleanly', async () => {
+    const origFetch = globalThis.fetch;
+    let capturedBody = null;
+    globalThis.fetch = async (_url, init) => {
+      capturedBody = JSON.parse(init.body);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      reply: 'That makes sense—the sale countdown pushed you before testing the habit.',
+                      suggestedTakeaway: 'Never buy aspirational hobby gear during a flash sale.',
+                      suggestedRule: 'Wait 7 days on any hobby purchase',
+                      suggestedRegretPattern: 'Sale countdown FOMO',
+                      isReadyToWrap: true
+                    })
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      };
+    };
+
+    try {
+      const debriefMessages = buildDebriefMessages({
+        entry: {
+          name: 'Watercolor travel set',
+          price: 48,
+          category: 'Hobbies & Fitness',
+          trigger: 'fomo',
+          note: '30% off weekend sale',
+          thirtyDayForecast: 'Sits unused once the weekend ends.',
+          resolvedAt: Date.now() - 33 * 86400 * 1000
+        },
+        checkIn: {
+          rating: 'regret',
+          usageLabel: 'Never touched',
+          reasons: ['Bought for fantasy-self'],
+          note: 'Still sealed in box'
+        },
+        conversation: [
+          { role: 'assistant', content: 'Was it the sale countdown or imagining weekend painting?' },
+          { role: 'user', content: 'Mostly the 30% off timer—I felt like I had to grab it.' }
+        ],
+        currency: '£'
+      });
+
+      const result = await runProviderDebriefTurn({
+        apiKeys: { gemini: 'AIza-test' },
+        settings: { aiProvider: 'gemini', models: { gemini: 'gemini-4-hydrogen' }, autoFailover: false },
+        debriefMessages
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.debrief.suggestedTakeaway).toBe('Never buy aspirational hobby gear during a flash sale.');
+      expect(result.debrief.suggestedRule).toBe('Wait 7 days on any hobby purchase');
+      expect(result.debrief.suggestedRegretPattern).toBe('Sale countdown FOMO');
+      // Gemini maps assistant role to 'model'
+      expect(capturedBody.contents.some((c) => c.role === 'model')).toBe(true);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    const fallbackNorm = normalizeDebriefResponse({});
+    expect(fallbackNorm.reply.length).toBeGreaterThan(10);
+    expect(fallbackNorm.suggestedTakeaway).toBe('');
+  });
+
+  it('synthesizes a personal coaching summary with runProviderProfileSummary', async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              summary: 'You mostly regret late-night aesthetic gadgets, while daily essentials you research for weeks consistently pay off.'
+            })
+          }
+        ]
+      })
+    });
+
+    try {
+      const summaryMessages = buildProfileSummaryMessages({
+        profile: { personalTriggers: ['Late-night scrolling'], regretPatterns: ['Novelty wore off'] },
+        ratedPurchases: [{ name: 'Mug warmer', price: 45, category: 'Kitchen & Home', regretRating: 'regret' }],
+        currency: '£'
+      });
+      const result = await runProviderProfileSummary({
+        apiKeys: { anthropic: 'sk-ant-test' },
+        settings: { aiProvider: 'anthropic', models: { anthropic: 'claude-haiku-5-5' }, autoFailover: false },
+        summaryMessages
+      });
+      expect(result.ok).toBe(true);
+      expect(result.summary).toContain('late-night aesthetic gadgets');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('coalesces consecutive same-role messages in buildDebriefMessages after a retried turn', () => {
+    const { messages } = buildDebriefMessages({
+      entry: { name: 'Desk lamp', price: 40, category: 'Tech & Desk', trigger: 'aesthetic' },
+      checkIn: { rating: 'regret', usageLabel: '1–2 times', reasons: ['Novelty wore off'] },
+      conversation: [
+        { role: 'assistant', content: 'What pulled you in?' },
+        { role: 'user', content: 'First try that errored' },
+        { role: 'user', content: 'Second retry reply' }
+      ],
+      currency: '£'
+    });
+
+    // Strict alternation: user -> assistant -> user
+    expect(messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
+    expect(messages[2].content).toContain('First try that errored');
+    expect(messages[2].content).toContain('Second retry reply');
+  });
+
+  it('avoids false-positive offline rule matches on generic stop-words like after or over', () => {
+    const verdict = generateFallbackVerdict({
+      item: 'Running socks',
+      price: 18,
+      category: 'Hobbies & Fitness',
+      trigger: 'problem',
+      note: 'Need fresh pairs after long runs over the weekend',
+      hoursWorked: 0.9,
+      currency: '£',
+      bluntness: 'playful',
+      inventory: [],
+      profile: {
+        personalRules: ['No clothes shopping after 9pm', 'Wait 7 days on gadgets over £40'],
+        dangerZones: ['Phone in bed after 10pm']
+      }
+    });
+
+    expect(verdict.realityCheck).not.toContain('No clothes shopping after 9pm');
+    expect(verdict.realityCheck).not.toContain('Phone in bed after 10pm');
+  });
+});
+
+
 

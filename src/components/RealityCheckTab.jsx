@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AI_PROVIDERS, CATEGORIES, TRIGGERS } from '../data/catalog.js';
-import { formatHours, formatMoney } from '../utils/format.js';
+import { downloadThirtyDayCheckInIcs, formatHours, formatMoney } from '../utils/format.js';
+import { hasAnyProfileData } from '../utils/profileImport.js';
 import { Icon } from './Icon.jsx';
 import { RegretCheckInCard } from './RegretCheckInCard.jsx';
 
@@ -56,6 +57,7 @@ export function RealityCheckTab({
   thisMonthSpent,
   skipStreak,
   pendingRegretCheckIns,
+  recentPurchaseBanner,
   form,
   isAnalyzing,
   verdict,
@@ -67,8 +69,11 @@ export function RealityCheckTab({
   onAddInventoryItem,
   onLogDecision,
   onParkVerdict,
-  onRateRegret,
+  onOpenCheckIn,
+  onDismissRecentPurchase,
+  onDownloadThirtyDayReminder,
   onDismissOnboarding,
+  onOpenPatterns,
   onOpenSettings
 }) {
   const [showExtraFields, setShowExtraFields] = useState(false);
@@ -86,6 +91,7 @@ export function RealityCheckTab({
   const costPerUse = estimatedUses > 0 && numericPrice > 0 ? numericPrice / estimatedUses : 0;
   const goalImpactPct = goalName && goalTarget > 0 && numericPrice > 0 ? (numericPrice / goalTarget) * 100 : 0;
   const budgetAfter = monthlyBudget > 0 ? monthlyBudget - thisMonthSpent - numericPrice : null;
+  const hasProfile = hasAnyProfileData(state.profile);
 
   const tierMeta = verdict ? VERDICT_TIER_STYLES[verdict.verdictTier] || VERDICT_TIER_STYLES.pause : null;
   const pauseLabel =
@@ -110,8 +116,52 @@ export function RealityCheckTab({
       <RegretCheckInCard
         items={pendingRegretCheckIns}
         currency={state.settings.currency}
-        onRate={onRateRegret}
+        onOpenCheckIn={onOpenCheckIn}
       />
+
+      {/* Post-Purchase 30-Day Accountability Strip */}
+      {recentPurchaseBanner && (
+        <div className="bg-stone-100/95 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs space-y-0.5 min-w-0">
+            <div className="font-extrabold text-zinc-900 dark:text-white">
+              Logged “{recentPurchaseBanner.name}” — 30-day check-in scheduled
+            </div>
+            <p className="text-stone-600 dark:text-zinc-400">
+              Hold On. will ask how it’s actually going in 30 days. Want a calendar nudge or to add it to Owned?
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                downloadThirtyDayCheckInIcs(recentPurchaseBanner, state.settings.currency);
+                onDownloadThirtyDayReminder?.();
+              }}
+              className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold flex items-center gap-1.5 hover:opacity-90 transition"
+            >
+              <Icon name="calendar" className="w-3.5 h-3.5" />
+              <span>Day-30 Reminder (.ics)</span>
+            </button>
+            {!state.inventory.some((i) => i.name.toLowerCase() === recentPurchaseBanner.name.toLowerCase()) && (
+              <button
+                type="button"
+                onClick={() => onAddInventoryItem(recentPurchaseBanner.name, recentPurchaseBanner.category)}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+              >
+                + Add to Owned
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Dismiss post-purchase strip"
+              onClick={onDismissRecentPurchase}
+              className="p-1.5 rounded-lg text-stone-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition"
+            >
+              <Icon name="x" className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* First-visit Quick-Setup Strip */}
       {!state.onboardingDismissed && state.history.length === 0 && (
@@ -124,17 +174,24 @@ export function RealityCheckTab({
                 {state.settings.currency}
                 {hourlyWage}/hr
               </strong>
-              {hasAnyApiKey ? '' : ' in Offline Mode'}. Set your real wage, a savings goal, or a Claude / Gemini key in
-              Settings.
+              {hasAnyApiKey ? '' : ' in Offline Mode'}. Set your triggers &amp; regret baseline in Patterns, or add an
+              AI key in Settings.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={onOpenSettings}
+              onClick={onOpenPatterns}
               className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 transition"
             >
-              Personalize
+              Set My Patterns
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="px-3 py-1.5 rounded-xl bg-white/80 dark:bg-zinc-800 text-amber-950 dark:text-amber-100 border border-amber-300 dark:border-amber-800 text-xs font-bold hover:opacity-90 transition"
+            >
+              Settings
             </button>
             <button
               type="button"
@@ -156,6 +213,16 @@ export function RealityCheckTab({
                 <Icon name="flame" className="w-3.5 h-3.5" />
                 Impulse Checkpoint
               </span>
+              {hasProfile && (
+                <button
+                  type="button"
+                  onClick={onOpenPatterns}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 text-[11px] font-bold hover:bg-stone-200 dark:hover:bg-zinc-700 transition"
+                >
+                  <Icon name="compass" className="w-3 h-3" />
+                  <span>Patterns Active</span>
+                </button>
+              )}
               {skipStreak >= 2 && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold">
                   🔥 {skipStreak} skipped in a row

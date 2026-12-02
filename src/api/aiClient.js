@@ -1,8 +1,11 @@
 import { AI_PROVIDERS, AI_PROVIDER_IDS } from '../data/catalog.js';
+import { normalizeProfile } from '../utils/profileImport.js';
 import { getSmartInventoryPrompt } from './fallback.js';
 import {
   normalizeAiVerdict,
+  normalizeDebriefResponse,
   normalizeInventorySuggestions,
+  normalizeProfileSummary,
   parseAiJsonResponse
 } from './prompt.js';
 import {
@@ -18,12 +21,13 @@ import {
 
 const PROVIDER_ADAPTERS = {
   anthropic: {
-    generate: async ({ apiKey, model, systemPrompt, userPrompt, prompt, temperature, signal, timeoutMs }) => {
+    generate: async ({ apiKey, model, systemPrompt, userPrompt, messages, prompt, temperature, signal, timeoutMs }) => {
       const { data, model: modelUsed } = await callAnthropicMessages({
         apiKey,
         model,
         systemPrompt,
         userPrompt,
+        messages,
         prompt,
         temperature,
         maxTokens: 1000,
@@ -36,12 +40,13 @@ const PROVIDER_ADAPTERS = {
     listModels: (apiKey) => fetchAvailableAnthropicModels(apiKey)
   },
   gemini: {
-    generate: async ({ apiKey, model, systemPrompt, userPrompt, prompt, temperature, expectJson, signal, timeoutMs }) => {
+    generate: async ({ apiKey, model, systemPrompt, userPrompt, messages, prompt, temperature, expectJson, signal, timeoutMs }) => {
       const { data, model: modelUsed } = await callGeminiGenerateContent({
         apiKey,
         model,
         systemPrompt,
         userPrompt,
+        messages,
         prompt,
         temperature,
         expectJson,
@@ -106,9 +111,12 @@ export function migrateAppState(saved, defaultState) {
       ? defaultState.dismissedSuggestions
       : [];
 
+  const profile = normalizeProfile(saved.profile ?? defaultState.profile);
+
   return {
     ...defaultState,
     ...saved,
+    profile,
     dismissedSuggestions,
     apiKey: apiKeys.gemini,
     apiKeys,
@@ -388,4 +396,160 @@ export async function runProviderInventorySuggestions({
     attempts
   };
 }
+
+async function runProviderJsonRequest({
+  apiKeys = {},
+  settings = {},
+  systemPrompt,
+  userPrompt,
+  messages,
+  temperature = 0.7,
+  timeoutMs = 22000,
+  signal,
+  transform
+}) {
+  const primaryProvider = resolvePrimaryProvider(settings, apiKeys);
+  if (!primaryProvider) {
+    return { ok: false, error: null, attempts: [] };
+  }
+
+  const autoFailover = settings?.autoFailover !== false;
+  const configured = getConfiguredProviders(apiKeys);
+  const providerOrder = autoFailover
+    ? [primaryProvider, ...configured.filter((id) => id !== primaryProvider)]
+    : [primaryProvider];
+
+  const primaryModel = getProviderModel(settings, primaryProvider);
+  const attempts = [];
+  let firstError = null;
+  let lastError = null;
+
+  for (const providerId of providerOrder) {
+    const adapter = PROVIDER_ADAPTERS[providerId];
+    const providerMeta = AI_PROVIDERS[providerId];
+    const apiKey = (apiKeys[providerId] || '').trim();
+    if (!adapter || !providerMeta || !apiKey) continue;
+
+    const selectedModel = getProviderModel(settings, providerId);
+    const modelsToTry = [selectedModel];
+    if (autoFailover) {
+      const backupModel = (providerMeta.fallbackModels || []).find(
+        (m) => m && m !== selectedModel
+      );
+      if (backupModel) modelsToTry.push(backupModel);
+    }
+
+    for (let idx = 0; idx < modelsToTry.length; idx += 1) {
+      const modelId = modelsToTry[idx];
+      try {
+        const { rawText, modelUsed } = await adapter.generate({
+          apiKey,
+          model: modelId,
+          systemPrompt,
+          userPrompt,
+          messages,
+          temperature,
+          expectJson: true,
+          signal,
+          timeoutMs
+        });
+
+        const parsed = parseAiJsonResponse(rawText);
+        const payload = transform ? transform(parsed) : parsed;
+        const isPrimaryAttempt = providerId === primaryProvider && idx === 0;
+
+        return {
+          ok: true,
+          payload,
+          providerUsed: providerId,
+          modelUsed,
+          failedOverFrom: isPrimaryAttempt
+            ? null
+            : {
+                provider: primaryProvider,
+                model: primaryModel,
+                reason: firstError?.status ? `HTTP ${firstError.status}` : firstError?.message || 'unavailable'
+              },
+          attempts
+        };
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          throw err;
+        }
+        attempts.push({
+          provider: providerId,
+          model: modelId,
+          status: err?.status || null,
+          message: err?.message || 'Unknown error'
+        });
+        if (!firstError) firstError = err;
+        lastError = err;
+
+        if (!isSameProviderRetryableError(err)) {
+          break;
+        }
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    error: firstError || lastError,
+    lastError,
+    attempts
+  };
+}
+
+export async function runProviderDebriefTurn({
+  apiKeys = {},
+  settings = {},
+  debriefMessages,
+  signal
+}) {
+  const result = await runProviderJsonRequest({
+    apiKeys,
+    settings,
+    systemPrompt: debriefMessages.systemPrompt,
+    messages: debriefMessages.messages,
+    temperature: 0.7,
+    timeoutMs: 22000,
+    signal,
+    transform: (parsed) => normalizeDebriefResponse(parsed)
+  });
+  if (!result.ok) return result;
+  return {
+    ...result,
+    debrief: result.payload
+  };
+}
+
+export async function runProviderProfileSummary({
+  apiKeys = {},
+  settings = {},
+  summaryMessages,
+  signal
+}) {
+  const result = await runProviderJsonRequest({
+    apiKeys,
+    settings,
+    systemPrompt: summaryMessages.systemPrompt,
+    userPrompt: summaryMessages.userPrompt,
+    temperature: 0.65,
+    timeoutMs: 22000,
+    signal,
+    transform: (parsed) => {
+      const normalized = normalizeProfileSummary(parsed);
+      if (!normalized.summary) {
+        throw new Error('AI returned an empty summary.');
+      }
+      return normalized;
+    }
+  });
+  if (!result.ok) return result;
+  return {
+    ...result,
+    summary: result.payload.summary
+  };
+}
+
 
