@@ -1620,7 +1620,28 @@ describe('Alternatives deep-dive chat & external AI prompt handoff', () => {
     expect(normalized.nudgeBack).toBe(true);
   });
 
-  it('builds a tailored external AI alternatives prompt including focus and in-app follow-up constraints', () => {
+  it('does not prematurely trigger final-turn cap when retried user messages coalesce below the cap', () => {
+    const conv = [
+      { role: 'user', content: 'Turn 1' },
+      { role: 'assistant', content: 'Reply 1' },
+      { role: 'user', content: 'Turn 2' },
+      { role: 'assistant', content: 'Reply 2' },
+      { role: 'user', content: 'Turn 3' },
+      { role: 'assistant', content: 'Reply 3' },
+      { role: 'user', content: 'Turn 4 initial attempt' },
+      { role: 'user', content: 'Turn 4 retry' }
+    ];
+    const { systemPrompt, messages } = buildAlternativesChatMessages({
+      snapshot: sampleSnapshot,
+      verdict: sampleVerdict,
+      inventory: sampleInventory,
+      conversation: conv
+    });
+    expect(messages.filter((m) => m.role === 'user')).toHaveLength(4);
+    expect(systemPrompt).not.toContain('ALWAYS TRUE on this final turn');
+  });
+
+  it('builds a tailored external AI alternatives prompt including focus, constraints, and prior workarounds', () => {
     const prompt = buildExternalAlternativesPrompt({
       snapshot: sampleSnapshot,
       verdict: sampleVerdict,
@@ -1628,13 +1649,20 @@ describe('Alternatives deep-dive chat & external AI prompt handoff', () => {
       profile: { personalRules: ['No kitchen appliances without a 7-day wait'] },
       focus: 'Cheapest repairable or secondhand option',
       conversation: [
-        { role: 'user', content: 'I only have a tiny counter and oat milk.' }
+        { role: 'user', content: 'I only have a tiny counter and oat milk.' },
+        {
+          role: 'assistant',
+          content: 'Shake warm oat milk in a jar.',
+          actionableStep: 'Try shaking warm oat milk in a mason jar for 3 mornings.'
+        }
       ]
     });
 
     expect(prompt).toContain('DO NOT act like a shopping assistant');
     expect(prompt).toContain('Cheapest repairable or secondhand option');
     expect(prompt).toContain('I only have a tiny counter and oat milk.');
+    expect(prompt).toContain('WORKAROUNDS ALREADY DISCUSSED');
+    expect(prompt).toContain('Try shaking warm oat milk in a mason jar for 3 mornings.');
     expect(prompt).toContain('Electric kettle');
     expect(prompt).toContain('No kitchen appliances without a 7-day wait');
   });

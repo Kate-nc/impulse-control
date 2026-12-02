@@ -42,11 +42,18 @@ export function AlternativesDeepDive({
     [inventory]
   );
 
-  const userTurnCount = useMemo(
-    () => messages.filter((m) => m.role === 'user').length,
+  const completedTurns = useMemo(
+    () => messages.filter((m) => m.role === 'assistant').length,
     [messages]
   );
-  const reachedCap = userTurnCount >= MAX_ALTERNATIVES_CHAT_TURNS;
+  const reachedCap = completedTurns >= MAX_ALTERNATIVES_CHAT_TURNS;
+
+  useEffect(() => {
+    setDraft('');
+    setExternalFocus('');
+    setShowExternalPreview(false);
+    setIsExpanded(messages.length > 0);
+  }, [verdict]);
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -132,9 +139,10 @@ export function AlternativesDeepDive({
     }
   };
 
-  const handleCopyExternal = (overrideFocus = '') => {
-    const focusToUse = typeof overrideFocus === 'string' ? overrideFocus : externalFocus;
-    if (overrideFocus) setExternalFocus(overrideFocus);
+  const handleCopyExternal = (overrideFocus = null) => {
+    const hasExplicitFocus = typeof overrideFocus === 'string';
+    const focusToUse = hasExplicitFocus ? overrideFocus : externalFocus;
+    if (hasExplicitFocus) setExternalFocus(overrideFocus);
     const promptToCopy = buildExternalAlternativesPrompt({
       snapshot,
       verdict,
@@ -145,7 +153,7 @@ export function AlternativesDeepDive({
     });
     copyTextToClipboard(
       promptToCopy,
-      overrideFocus
+      hasExplicitFocus && overrideFocus
         ? 'Tailored alternatives prompt copied! Paste into Claude, ChatGPT, or Gemini.'
         : 'Deep-dive alternatives prompt copied! Paste into Claude, ChatGPT, or Gemini.'
     );
@@ -179,6 +187,10 @@ export function AlternativesDeepDive({
 
   if (!verdict || !snapshot) return null;
 
+  const latestMessage = messages.length > 0 ? messages[messages.length - 1] : null;
+  const showNudgeBack =
+    !reachedCap && !isLoading && latestMessage?.role === 'assistant' && Boolean(latestMessage.nudgeBack);
+
   return (
     <div className="bg-stone-50/90 dark:bg-zinc-800/40 rounded-2xl border border-stone-200/90 dark:border-zinc-700/80 p-4 space-y-3">
       {/* Header Row */}
@@ -200,7 +212,7 @@ export function AlternativesDeepDive({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => handleCopyExternal('')}
+            onClick={() => handleCopyExternal(null)}
             title="Copy a tailored de-influencing alternatives prompt for Claude, ChatGPT, or Gemini"
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] font-bold transition"
           >
@@ -261,13 +273,23 @@ export function AlternativesDeepDive({
         )}
       </div>
 
-      {/* Offline Prompt Preview + Settings Link */}
-      {!hasAnyApiKey && showExternalPreview && (
+      {/* External AI Prompt Preview (available offline or as clipboard-copy fallback) */}
+      {showExternalPreview && (
         <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-stone-600 dark:text-zinc-400">
+            <span>External AI Prompt Preview</span>
+            <button
+              type="button"
+              onClick={() => setShowExternalPreview(false)}
+              className="underline hover:text-zinc-900 dark:hover:text-white"
+            >
+              Hide
+            </button>
+          </div>
           <pre className="p-3 rounded-xl bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-[11px] font-mono text-stone-700 dark:text-zinc-300 whitespace-pre-wrap max-h-52 overflow-y-auto leading-relaxed">
             {externalPromptText}
           </pre>
-          {onOpenSettings && (
+          {!hasAnyApiKey && onOpenSettings && (
             <button
               type="button"
               onClick={onOpenSettings}
@@ -353,6 +375,12 @@ export function AlternativesDeepDive({
             </div>
           )}
 
+          {showNudgeBack && (
+            <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 px-3 py-2 text-[11px] text-amber-950 dark:text-amber-200">
+              Looks like you have a solid test or answer—ready to <strong>Skip</strong> or <strong>Park it</strong> below?
+            </div>
+          )}
+
           {error && (
             <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
               <span>{error}</span>
@@ -367,7 +395,7 @@ export function AlternativesDeepDive({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleCopyExternal('')}
+                  onClick={() => handleCopyExternal(null)}
                   className="font-bold underline"
                 >
                   Copy for External AI
@@ -384,7 +412,7 @@ export function AlternativesDeepDive({
               </span>
               <button
                 type="button"
-                onClick={() => handleCopyExternal('')}
+                onClick={() => handleCopyExternal(null)}
                 className="font-extrabold underline shrink-0"
               >
                 Continue in External AI →
@@ -411,10 +439,10 @@ export function AlternativesDeepDive({
                   <span>Ask</span>
                 </button>
               </div>
-              {userTurnCount >= 2 && (
+              {completedTurns >= 2 && (
                 <div className="flex items-center justify-between text-[10px] text-stone-500 dark:text-zinc-400 px-1">
                   <span>
-                    Turn {userTurnCount} of {MAX_ALTERNATIVES_CHAT_TURNS} (kept focused to prevent shopping rabbit holes)
+                    Turn {completedTurns} of {MAX_ALTERNATIVES_CHAT_TURNS} (kept focused to prevent shopping rabbit holes)
                   </span>
                 </div>
               )}

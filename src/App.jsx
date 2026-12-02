@@ -22,7 +22,8 @@ import {
   buildAlternativesChatMessages,
   buildInventorySuggestionMessages,
   buildProfileSummaryMessages,
-  buildRealityCheckMessages
+  buildRealityCheckMessages,
+  MAX_ALTERNATIVES_CHAT_TURNS
 } from './api/prompt.js';
 import {
   computeHistoryInsights,
@@ -236,12 +237,21 @@ export default function App() {
       alternativesAbortRef.current.abort();
       alternativesAbortRef.current = null;
     }
-    setAlternativesChat((prev) => ({ ...prev, isLoading: false }));
+    setAlternativesChat((prev) => {
+      const trimmed =
+        prev.isLoading && prev.messages.length > 0 && prev.messages[prev.messages.length - 1].role === 'user'
+          ? prev.messages.slice(0, -1)
+          : prev.messages;
+      return { ...prev, messages: trimmed, isLoading: false, error: '' };
+    });
   };
 
   const sendAlternativesChatMessage = async (userText, { isRetry = false } = {}) => {
     const cleaned = String(userText || '').trim();
     if ((!isRetry && !cleaned) || !verdict?.snapshot || !hasAnyApiKey) return;
+
+    const completedTurns = alternativesChat.messages.filter((m) => m.role === 'assistant').length;
+    if (completedTurns >= MAX_ALTERNATIVES_CHAT_TURNS) return;
 
     if (alternativesAbortRef.current) alternativesAbortRef.current.abort();
     const controller = new AbortController();

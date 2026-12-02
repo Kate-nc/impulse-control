@@ -915,8 +915,36 @@ export function buildAlternativesChatMessages({
   const { sameText, otherText } = buildInventoryContextSummary(inventory, snapshot.category);
   const verdictBlock = formatVerdictContextBlock(snapshot, verdict);
   const profileBlock = buildProfilePromptBlock(profile);
-  const userTurnCount = (Array.isArray(conversation) ? conversation : []).filter((m) => m.role === 'user').length;
-  const isFinalTurn = userTurnCount >= MAX_ALTERNATIVES_CHAT_TURNS;
+
+  const messages = [];
+  const pushCoalesced = (role, content) => {
+    const cleaned = String(content || '').trim();
+    if (!cleaned) return;
+    const prev = messages[messages.length - 1];
+    if (prev && prev.role === role) {
+      prev.content = `${prev.content}\n\n${cleaned}`;
+    } else {
+      messages.push({ role, content: cleaned });
+    }
+  };
+
+  for (const msg of (Array.isArray(conversation) ? conversation : []).slice(-10)) {
+    if (!msg || typeof msg.content !== 'string' || !msg.content.trim()) continue;
+    pushCoalesced(msg.role === 'assistant' ? 'assistant' : 'user', msg.content);
+  }
+
+  if (messages.length === 0) {
+    pushCoalesced('user', 'Give me practical zero-spend alternatives to buying this item.');
+  } else if (messages[0].role !== 'user') {
+    messages.unshift({ role: 'user', content: 'Help me explore alternatives to buying this item.' });
+  }
+
+  if (messages[messages.length - 1].role !== 'user') {
+    pushCoalesced('user', 'Give me one more practical alternative or next step.');
+  }
+
+  const coalescedUserTurns = messages.filter((m) => m.role === 'user').length;
+  const isFinalTurn = coalescedUserTurns >= MAX_ALTERNATIVES_CHAT_TURNS;
 
   const systemPrompt = `You are "Hold On.", helping the user deep-dive into practical alternatives to an item they are tempted to buy.
 Voice: ${toneInstruction}
@@ -951,33 +979,6 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary):
   "suggestedOwnedItems": [],
   "nudgeBack": false
 }`;
-
-  const messages = [];
-  const pushCoalesced = (role, content) => {
-    const cleaned = String(content || '').trim();
-    if (!cleaned) return;
-    const prev = messages[messages.length - 1];
-    if (prev && prev.role === role) {
-      prev.content = `${prev.content}\n\n${cleaned}`;
-    } else {
-      messages.push({ role, content: cleaned });
-    }
-  };
-
-  for (const msg of (Array.isArray(conversation) ? conversation : []).slice(-10)) {
-    if (!msg || typeof msg.content !== 'string' || !msg.content.trim()) continue;
-    pushCoalesced(msg.role === 'assistant' ? 'assistant' : 'user', msg.content);
-  }
-
-  if (messages.length === 0) {
-    pushCoalesced('user', 'Give me practical zero-spend alternatives to buying this item.');
-  } else if (messages[0].role !== 'user') {
-    messages.unshift({ role: 'user', content: 'Help me explore alternatives to buying this item.' });
-  }
-
-  if (messages[messages.length - 1].role !== 'user') {
-    pushCoalesced('user', 'Give me one more practical alternative or next step.');
-  }
 
   if (isFinalTurn) {
     pushCoalesced(
@@ -1037,9 +1038,13 @@ export function buildExternalAlternativesPrompt({
   const { sameText, otherText } = buildInventoryContextSummary(inventory, snapshot.category);
   const profileBlock = buildProfilePromptBlock(profile);
 
-  const userFollowUps = (Array.isArray(conversation) ? conversation : [])
+  const safeConv = Array.isArray(conversation) ? conversation : [];
+  const userFollowUps = safeConv
     .filter((m) => m?.role === 'user' && typeof m.content === 'string' && m.content.trim())
     .map((m) => `- ${sanitizePromptText(m.content)}`);
+  const priorWorkarounds = safeConv
+    .filter((m) => m?.role === 'assistant' && typeof m.actionableStep === 'string' && m.actionableStep.trim())
+    .map((m) => `- ${sanitizePromptText(m.actionableStep)}`);
 
   const focusSection = focus
     ? `\n=== WHAT I WANT TO EXPLORE FIRST ===\n${sanitizePromptText(focus)}\n`
@@ -1050,13 +1055,18 @@ export function buildExternalAlternativesPrompt({
       ? `\n=== MY CONSTRAINTS / FOLLOW-UPS SO FAR ===\n${userFollowUps.join('\n')}\n`
       : '';
 
+  const priorSection =
+    priorWorkarounds.length > 0
+      ? `\n=== WORKAROUNDS ALREADY DISCUSSED (BUILD ON THESE, DON'T JUST REPEAT) ===\n${priorWorkarounds.join('\n')}\n`
+      : '';
+
   return `I'm using an anti-impulse-buying app ("Hold On.") and want a deeper, honest look at alternatives BEFORE I buy anything.
 Please DO NOT act like a shopping assistant or hype trendy products. Help me avoid unnecessary spending by following this priority ladder:
 
 1. **Use / combine / repair what I already own** — give concrete step-by-step instructions using items from my inventory below (or ask about common household staples I might have forgotten to list).
 2. **Zero-spend (${currency}0) workarounds** — habit tweaks, borrowing, local library / library-of-things, free apps, or a quick 3-day test to see if I even miss it.
 3. **Cheapest bare-bones / secondhand / repair option (last resort only)** — if my need genuinely holds up, tell me what basic specs actually matter, what to repair first, or exact generic secondhand search terms (no upsells or influencer brands).
-${focusSection}${notesSection}
+${focusSection}${notesSection}${priorSection}
 === ITEM I'M TEMPTED TO BUY ===
 ${verdictBlock}
 ${profileBlock ? `\n=== MY PERSONAL SPENDING PATTERNS & RULES ===\n${profileBlock}\n` : ''}

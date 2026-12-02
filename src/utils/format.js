@@ -63,6 +63,7 @@ export function downloadCoolingReminderIcs(item, currency) {
     `Item: ${item.name} (${formatMoney(item.price, currency)} / ${formatHours(item.hoursWorked)} of work)`,
     item.note ? `Your original excuse: ${item.note}` : '',
     item.verdictSummary?.headline ? `Hold On. verdict: ${item.verdictSummary.headline}` : '',
+    item.verdictSummary?.deepDiveNote ? `Workaround to test: ${item.verdictSummary.deepDiveNote}` : '',
     item.url ? `Link: ${item.url}` : '',
     'Ask yourself: do you still genuinely want this, or has the urge faded?'
   ].filter(Boolean);
