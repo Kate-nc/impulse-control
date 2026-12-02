@@ -127,10 +127,19 @@ export function AlternativesDeepDive({
       } else {
         const ta = document.createElement('textarea');
         ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
         document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
+        try {
+          ta.select();
+          const copied = typeof document.execCommand === 'function' && document.execCommand('copy');
+          if (!copied) {
+            throw new Error('Clipboard copy unsupported or denied');
+          }
+        } finally {
+          document.body.removeChild(ta);
+        }
       }
       showToast?.(toastMsg, 'emerald');
     } catch {

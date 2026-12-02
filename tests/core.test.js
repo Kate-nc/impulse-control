@@ -1641,6 +1641,35 @@ describe('Alternatives deep-dive chat & external AI prompt handoff', () => {
     expect(systemPrompt).not.toContain('ALWAYS TRUE on this final turn');
   });
 
+  it('coalesces before truncating so 4 completed replies plus multiple failed user submissions keep earlier constraints and still trigger final wrap-up', () => {
+    const conv = [
+      { role: 'user', content: 'Tiny kitchen constraint from turn 1' },
+      { role: 'assistant', content: 'Reply 1' },
+      { role: 'user', content: 'Turn 2' },
+      { role: 'assistant', content: 'Reply 2' },
+      { role: 'user', content: 'Turn 3' },
+      { role: 'assistant', content: 'Reply 3' },
+      { role: 'user', content: 'Turn 4' },
+      { role: 'assistant', content: 'Reply 4' },
+      { role: 'user', content: 'Turn 5 failed try 1' },
+      { role: 'user', content: 'Turn 5 failed try 2' },
+      { role: 'user', content: 'Turn 5 failed try 3' },
+      { role: 'user', content: 'Turn 5 latest attempt' }
+    ];
+    const { systemPrompt, messages } = buildAlternativesChatMessages({
+      snapshot: sampleSnapshot,
+      verdict: sampleVerdict,
+      inventory: sampleInventory,
+      conversation: conv
+    });
+
+    expect(messages[0].content).toContain('Tiny kitchen constraint from turn 1');
+    expect(messages.filter((m) => m.role === 'user')).toHaveLength(5);
+    expect(systemPrompt).toContain('ALWAYS TRUE on this final turn');
+    expect(messages[messages.length - 1].content).toContain('Final follow-up turn');
+    expect(messages[messages.length - 1].content).toContain('Turn 5 latest attempt');
+  });
+
   it('builds a tailored external AI alternatives prompt including focus, constraints, and prior workarounds', () => {
     const prompt = buildExternalAlternativesPrompt({
       snapshot: sampleSnapshot,

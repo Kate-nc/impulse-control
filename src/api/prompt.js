@@ -916,34 +916,37 @@ export function buildAlternativesChatMessages({
   const verdictBlock = formatVerdictContextBlock(snapshot, verdict);
   const profileBlock = buildProfilePromptBlock(profile);
 
-  const messages = [];
-  const pushCoalesced = (role, content) => {
+  const coalesced = [];
+  const pushCoalesced = (target, role, content) => {
     const cleaned = String(content || '').trim();
     if (!cleaned) return;
-    const prev = messages[messages.length - 1];
+    const prev = target[target.length - 1];
     if (prev && prev.role === role) {
       prev.content = `${prev.content}\n\n${cleaned}`;
     } else {
-      messages.push({ role, content: cleaned });
+      target.push({ role, content: cleaned });
     }
   };
 
-  for (const msg of (Array.isArray(conversation) ? conversation : []).slice(-10)) {
+  for (const msg of Array.isArray(conversation) ? conversation : []) {
     if (!msg || typeof msg.content !== 'string' || !msg.content.trim()) continue;
-    pushCoalesced(msg.role === 'assistant' ? 'assistant' : 'user', msg.content);
+    pushCoalesced(coalesced, msg.role === 'assistant' ? 'assistant' : 'user', msg.content);
   }
 
+  const maxAlternatingMessages = MAX_ALTERNATIVES_CHAT_TURNS * 2;
+  const messages = coalesced.slice(-maxAlternatingMessages);
+
   if (messages.length === 0) {
-    pushCoalesced('user', 'Give me practical zero-spend alternatives to buying this item.');
+    pushCoalesced(messages, 'user', 'Give me practical zero-spend alternatives to buying this item.');
   } else if (messages[0].role !== 'user') {
     messages.unshift({ role: 'user', content: 'Help me explore alternatives to buying this item.' });
   }
 
   if (messages[messages.length - 1].role !== 'user') {
-    pushCoalesced('user', 'Give me one more practical alternative or next step.');
+    pushCoalesced(messages, 'user', 'Give me one more practical alternative or next step.');
   }
 
-  const coalescedUserTurns = messages.filter((m) => m.role === 'user').length;
+  const coalescedUserTurns = coalesced.filter((m) => m.role === 'user').length;
   const isFinalTurn = coalescedUserTurns >= MAX_ALTERNATIVES_CHAT_TURNS;
 
   const systemPrompt = `You are "Hold On.", helping the user deep-dive into practical alternatives to an item they are tempted to buy.
@@ -982,6 +985,7 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary):
 
   if (isFinalTurn) {
     pushCoalesced(
+      messages,
       'user',
       '(Final follow-up turn: wrap up clearly with your best recommendation and nudge me back to Skip or Pause.)'
     );
