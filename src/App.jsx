@@ -10,6 +10,7 @@ import {
   migrateAppState,
   resolvePrimaryProvider,
   runProviderInventorySuggestions,
+  runProviderProfileSummary,
   runProviderRealityCheck
 } from './api/aiClient.js';
 import {
@@ -18,21 +19,27 @@ import {
 } from './api/fallback.js';
 import {
   buildInventorySuggestionMessages,
+  buildProfileSummaryMessages,
   buildRealityCheckMessages
 } from './api/prompt.js';
 import {
   computeHistoryInsights,
+  getActionableRegretCheckIns,
   getPendingRegretCheckIns,
+  getUpcomingRegretCheckIns,
   mergeBackupData,
   REGRET_OPTIONS
 } from './utils/analytics.js';
 import { formatMoney, normalizeSafeUrl } from './utils/format.js';
+import { mergeProfiles, normalizeProfile } from './utils/profileImport.js';
 import { Icon } from './components/Icon.jsx';
 import { RealityCheckTab } from './components/RealityCheckTab.jsx';
 import { CoolingOffTab } from './components/CoolingOffTab.jsx';
 import { InventoryTab } from './components/InventoryTab.jsx';
+import { PatternsTab } from './components/PatternsTab.jsx';
 import { StatsTab } from './components/StatsTab.jsx';
 import { SettingsTab } from './components/SettingsTab.jsx';
+import { RegretCheckInModal } from './components/RegretCheckInModal.jsx';
 
 export default function App() {
   const [state, setState] = useState(() => {
@@ -102,6 +109,14 @@ export default function App() {
   const verdictRef = useRef(null);
   const abortControllerRef = useRef(null);
 
+  // 30-Day Accountability Modal & Post-Purchase Reminder Strip
+  const [checkInModalState, setCheckInModalState] = useState(null);
+  const [recentPurchaseBanner, setRecentPurchaseBanner] = useState(null);
+
+  // Patterns AI summary synthesis state
+  const [isSynthesizingSummary, setIsSynthesizingSummary] = useState(false);
+  const summaryAbortRef = useRef(null);
+
   // Likely-Also-Owned suggestions state (kept at App level so tab switches preserve AI results)
   const [suggestionsBatch, setSuggestionsBatch] = useState(null);
   const [isRefreshingSuggestions, setIsRefreshingSuggestions] = useState(false);
@@ -118,6 +133,7 @@ export default function App() {
   const goalName = (state.settings.goalName || '').trim();
   const goalTarget = Math.max(0, parseFloat(state.settings.goalTarget) || 0);
   const monthlyBudget = Math.max(0, parseFloat(state.settings.monthlyBudget) || 0);
+  const userProfile = useMemo(() => normalizeProfile(state.profile), [state.profile]);
 
   const historyInsights = useMemo(
     () => computeHistoryInsights(state.history, itemCategory, now, itemTrigger),
@@ -126,6 +142,16 @@ export default function App() {
 
   const pendingRegretCheckIns = useMemo(
     () => getPendingRegretCheckIns(state.history, now, 30),
+    [state.history, now]
+  );
+
+  const actionableRegretCheckIns = useMemo(
+    () => getActionableRegretCheckIns(state.history, now, 30),
+    [state.history, now]
+  );
+
+  const upcomingRegretCheckIns = useMemo(
+    () => getUpcomingRegretCheckIns(state.history, now, 30),
     [state.history, now]
   );
 
@@ -170,7 +196,7 @@ export default function App() {
   const allTimeSaved = useMemo(
     () =>
       state.history
-        .filter((h) => h.outcome === 'skipped')
+        .filter((h) => !h.isBaselineSeed && h.outcome === 'skipped')
         .reduce((sum, h) => sum + (h.price || 0), 0),
     [state.history]
   );
@@ -238,6 +264,7 @@ export default function App() {
         category: snapshot.category,
         trigger: snapshot.trigger,
         note: snapshot.note,
+        url: snapshot.url,
         hoursWorked: snapshot.hoursWorked,
         currency: snapshot.currency,
         bluntness: effectiveTone,
@@ -250,7 +277,10 @@ export default function App() {
         thisMonthSpent: insightsForCheck.thisMonthSpent,
         skipStreak: insightsForCheck.skipStreak,
         categoryRegrets: insightsForCheck.categoryRegrets,
-        categoryWorthIts: insightsForCheck.categoryWorthIts
+        categoryWorthIts: insightsForCheck.categoryWorthIts,
+        categoryRegretDetails: insightsForCheck.categoryRegretDetails,
+        topRegretReasons: insightsForCheck.topRegretReasons,
+        profile: userProfile
       });
 
     if (!hasAnyApiKey) {
@@ -272,7 +302,8 @@ export default function App() {
       goalName,
       goalTarget,
       monthlyBudget,
-      insights: insightsForCheck
+      insights: insightsForCheck,
+      profile: userProfile
     });
 
     try {
@@ -643,10 +674,33 @@ export default function App() {
     });
   };
 
+  const handleSubmitRealityCheck = (snapshot) => {
+    if (!snapshot.name) {
+      showToast('Type what you want to buy first!', 'rose');
+      return;
+    }
+    if (snapshot.price <= 0) {
+      showToast('Enter a valid price above 0.', 'rose');
+      return;
+    }
+    const overdue = getActionableRegretCheckIns(state.history, Date.now(), 30);
+    if (overdue.length > 0) {
+      setCheckInModalState({
+        entryId: overdue[0].id,
+        queueIds: overdue.map((item) => item.id),
+        isGate: true,
+        pendingSnapshot: snapshot
+      });
+      return;
+    }
+    runRealityCheck(snapshot);
+  };
+
   const logDecision = (outcome, itemObj = null) => {
     const target = itemObj || verdict?.snapshot || buildCurrentSnapshot();
     if (!target.name) return;
 
+    const verdictSource = itemObj ? itemObj.verdictSummary : verdict;
     const record = {
       id: 'hist-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
       name: target.name,
@@ -654,6 +708,10 @@ export default function App() {
       category: target.category,
       trigger: target.trigger,
       hoursWorked: target.hoursWorked,
+      note: target.note || '',
+      estimatedUses: Number(target.estimatedUses) || 0,
+      verdictHeadline: verdictSource?.headline || '',
+      thirtyDayForecast: verdictSource?.thirtyDayForecast || '',
       outcome,
       resolvedAt: Date.now()
     };
@@ -669,9 +727,10 @@ export default function App() {
     if (outcome === 'skipped') {
       showToast(`Nice! You just saved ${formatMoney(target.price, state.settings.currency)}!`, 'emerald');
     } else {
+      setRecentPurchaseBanner(record);
       const alreadyOwned = state.inventory.some((i) => i.name.toLowerCase() === target.name.toLowerCase());
       showToast(
-        `Logged "${target.name}" — no shame, just data.`,
+        `Logged "${target.name}" — 30-day check-in set.`,
         'dark',
         alreadyOwned
           ? null
@@ -699,19 +758,314 @@ export default function App() {
     });
   };
 
-  const rateHistoryRegret = (id, rating) => {
+  const openCheckInModal = (entry) => {
+    if (!entry?.id) return;
+    setCheckInModalState({
+      entryId: entry.id,
+      queueIds: [entry.id],
+      isGate: false,
+      pendingSnapshot: null
+    });
+  };
+
+  const saveStructuredCheckIn = (entryId, payload) => {
+    const rating = payload?.regretRating || null;
     setState((prev) => ({
       ...prev,
       history: prev.history.map((h) =>
-        h.id === id
-          ? { ...h, regretRating: rating || null, regretRatedAt: rating ? Date.now() : null }
+        h.id === entryId
+          ? {
+              ...h,
+              regretRating: rating,
+              regretRatedAt: rating ? Date.now() : null,
+              checkInUsage: payload?.checkInUsage || '',
+              checkInReasons: Array.isArray(payload?.checkInReasons) ? payload.checkInReasons : [],
+              checkInNote: typeof payload?.checkInNote === 'string' ? payload.checkInNote : '',
+              checkInDebrief: payload?.checkInDebrief ?? h.checkInDebrief ?? null,
+              checkInSnoozedUntil: null
+            }
           : h
       )
     }));
+
     if (rating) {
       const opt = REGRET_OPTIONS.find((r) => r.id === rating);
-      showToast(`Marked as "${opt ? opt.label : rating}" — saved to your insights.`, 'emerald');
+      showToast(`Check-in saved (${opt ? opt.label : rating}) — future reality checks updated!`, 'emerald');
     }
+
+    const currentModal = checkInModalState;
+    if (currentModal?.isGate) {
+      const idx = currentModal.queueIds.indexOf(entryId);
+      const nextId = idx >= 0 ? currentModal.queueIds[idx + 1] : null;
+      if (nextId) {
+        setCheckInModalState({ ...currentModal, entryId: nextId });
+        return;
+      }
+      const pendingSnap = currentModal.pendingSnapshot;
+      setCheckInModalState(null);
+      if (pendingSnap) {
+        runRealityCheck(pendingSnap);
+      }
+      return;
+    }
+
+    setCheckInModalState(null);
+  };
+
+  const snoozeGateCheckIns = () => {
+    const currentModal = checkInModalState;
+    if (!currentModal) return;
+    const snoozeUntil = Date.now() + 24 * 3600 * 1000;
+    const snoozedSet = new Set(currentModal.queueIds || []);
+    setState((prev) => ({
+      ...prev,
+      history: prev.history.map((h) =>
+        snoozedSet.has(h.id) ? { ...h, checkInSnoozedUntil: snoozeUntil } : h
+      )
+    }));
+    const pendingSnap = currentModal.pendingSnapshot;
+    setCheckInModalState(null);
+    showToast('Snoozed overdue 30-day check-ins for 24h.', 'dark');
+    if (pendingSnap) {
+      runRealityCheck(pendingSnap);
+    }
+  };
+
+  // Patterns / Profile handlers
+  const updateProfile = (patch) => {
+    setState((prev) => ({
+      ...prev,
+      profile: {
+        ...normalizeProfile(prev.profile),
+        ...patch,
+        updatedAt: Date.now()
+      }
+    }));
+  };
+
+  const toggleProfileListItem = (field, value) => {
+    const cleaned = String(value || '').trim();
+    if (!cleaned) return;
+    const lower = cleaned.toLowerCase();
+    setState((prev) => {
+      const current = normalizeProfile(prev.profile);
+      const list = Array.isArray(current[field]) ? current[field] : [];
+      const exists = list.some((item) => item.toLowerCase() === lower);
+      const nextList = exists ? list.filter((item) => item.toLowerCase() !== lower) : [...list, cleaned];
+      return {
+        ...prev,
+        profile: { ...current, [field]: nextList, updatedAt: Date.now() }
+      };
+    });
+  };
+
+  const addProfileListItem = (field, value) => {
+    const cleaned = String(value || '').trim();
+    if (!cleaned) return;
+    const lower = cleaned.toLowerCase();
+    setState((prev) => {
+      const current = normalizeProfile(prev.profile);
+      const list = Array.isArray(current[field]) ? current[field] : [];
+      if (list.some((item) => item.toLowerCase() === lower)) return prev;
+      return {
+        ...prev,
+        profile: { ...current, [field]: [...list, cleaned], updatedAt: Date.now() }
+      };
+    });
+    showToast(`Added "${cleaned}" to your Patterns.`, 'emerald');
+  };
+
+  const removeProfileListItem = (field, value) => {
+    const lower = String(value || '').trim().toLowerCase();
+    setState((prev) => {
+      const current = normalizeProfile(prev.profile);
+      const list = Array.isArray(current[field]) ? current[field] : [];
+      return {
+        ...prev,
+        profile: {
+          ...current,
+          [field]: list.filter((item) => item.toLowerCase() !== lower),
+          updatedAt: Date.now()
+        }
+      };
+    });
+  };
+
+  const addProfileTakeaway = (text, sourceItemName = '') => {
+    const cleaned = String(text || '').trim();
+    if (!cleaned) return;
+    const lower = cleaned.toLowerCase();
+    setState((prev) => {
+      const current = normalizeProfile(prev.profile);
+      if (current.learnedTakeaways.some((t) => t.text.toLowerCase() === lower)) return prev;
+      const nextItem = {
+        id: 'tk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        text: cleaned,
+        sourceItemName: String(sourceItemName || '').trim(),
+        createdAt: Date.now()
+      };
+      return {
+        ...prev,
+        profile: {
+          ...current,
+          learnedTakeaways: [nextItem, ...current.learnedTakeaways].slice(0, 25),
+          updatedAt: Date.now()
+        }
+      };
+    });
+    showToast('Lesson saved to My Patterns!', 'emerald');
+  };
+
+  const removeProfileTakeaway = (id) => {
+    setState((prev) => {
+      const current = normalizeProfile(prev.profile);
+      return {
+        ...prev,
+        profile: {
+          ...current,
+          learnedTakeaways: current.learnedTakeaways.filter((t) => t.id !== id),
+          updatedAt: Date.now()
+        }
+      };
+    });
+  };
+
+  const saveDebriefTakeaway = ({ takeaway, rule, regretPattern, sourceItemName }) => {
+    setState((prev) => {
+      const current = normalizeProfile(prev.profile);
+      let nextTakeaways = current.learnedTakeaways;
+      const cleanedTk = String(takeaway || '').trim();
+      if (cleanedTk && !nextTakeaways.some((t) => t.text.toLowerCase() === cleanedTk.toLowerCase())) {
+        nextTakeaways = [
+          {
+            id: 'tk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+            text: cleanedTk,
+            sourceItemName: String(sourceItemName || '').trim(),
+            createdAt: Date.now()
+          },
+          ...nextTakeaways
+        ].slice(0, 25);
+      }
+
+      let nextRules = current.personalRules;
+      const cleanedRule = String(rule || '').trim();
+      if (cleanedRule && !nextRules.some((r) => r.toLowerCase() === cleanedRule.toLowerCase())) {
+        nextRules = [...nextRules, cleanedRule];
+      }
+
+      let nextPatterns = current.regretPatterns;
+      const cleanedPattern = String(regretPattern || '').trim();
+      if (cleanedPattern && !nextPatterns.some((p) => p.toLowerCase() === cleanedPattern.toLowerCase())) {
+        nextPatterns = [...nextPatterns, cleanedPattern];
+      }
+
+      return {
+        ...prev,
+        profile: {
+          ...current,
+          learnedTakeaways: nextTakeaways,
+          personalRules: nextRules,
+          regretPatterns: nextPatterns,
+          updatedAt: Date.now()
+        }
+      };
+    });
+    showToast('Debrief lesson added to My Patterns!', 'emerald');
+  };
+
+  const applyExternalProfileImport = ({ profile: incomingProfile, pastPurchases = [], mode = 'merge' }) => {
+    setState((prev) => {
+      const mergedProfile = mergeProfiles(prev.profile, incomingProfile, mode);
+      let nextHistory = prev.history;
+      if (Array.isArray(pastPurchases) && pastPurchases.length > 0) {
+        const existingBaselineKeys = new Set(
+          prev.history
+            .filter((h) => h.isBaselineSeed)
+            .map((h) => `${h.name.toLowerCase()}|${h.category}`)
+        );
+        const freshSeeds = pastPurchases.filter(
+          (p) => !existingBaselineKeys.has(`${p.name.toLowerCase()}|${p.category}`)
+        );
+        nextHistory = [...prev.history, ...freshSeeds];
+      }
+      return {
+        ...prev,
+        profile: mergedProfile,
+        history: nextHistory
+      };
+    });
+    const seedNote =
+      pastPurchases.length > 0 ? ` + ${pastPurchases.length} past purchase${pastPurchases.length === 1 ? '' : 's'}` : '';
+    showToast(
+      mode === 'replace'
+        ? `Patterns profile replaced${seedNote}!`
+        : `Patterns profile merged${seedNote}!`,
+      'emerald'
+    );
+  };
+
+  const synthesizeProfileSummary = async () => {
+    if (!hasAnyApiKey) {
+      showToast('Add a Claude or Gemini API key in Settings first.', 'rose');
+      return;
+    }
+    if (summaryAbortRef.current) summaryAbortRef.current.abort();
+    const controller = new AbortController();
+    summaryAbortRef.current = controller;
+    setIsSynthesizingSummary(true);
+
+    const ratedPurchases = state.history.filter((h) => h.outcome === 'bought' && h.regretRating);
+    const summaryMessages = buildProfileSummaryMessages({
+      profile: userProfile,
+      ratedPurchases,
+      currency: state.settings.currency
+    });
+
+    try {
+      const result = await runProviderProfileSummary({
+        apiKeys: state.apiKeys,
+        settings: state.settings,
+        summaryMessages,
+        signal: controller.signal
+      });
+      if (result.ok && result.summary) {
+        updateProfile({ aiBaselineSummary: result.summary });
+        showToast('Personal coaching summary updated!', 'emerald');
+      } else {
+        showToast(result.error?.message || 'Could not synthesize summary right now.', 'rose');
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        showToast(err?.message || 'Could not synthesize summary right now.', 'rose');
+      }
+    } finally {
+      if (summaryAbortRef.current === controller) summaryAbortRef.current = null;
+      setIsSynthesizingSummary(false);
+    }
+  };
+
+  const addBaselinePurchase = (entryData) => {
+    const record = {
+      id: 'base-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+      name: entryData.name,
+      price: Number(entryData.price) || 0,
+      category: entryData.category || 'Other',
+      trigger: entryData.trigger || 'boredom',
+      hoursWorked: (Number(entryData.price) || 0) / hourlyWage,
+      outcome: 'bought',
+      resolvedAt: Date.now() - 45 * 86400 * 1000,
+      isBaselineSeed: true,
+      regretRating: entryData.regretRating || 'regret',
+      regretRatedAt: Date.now(),
+      checkInUsage: entryData.checkInUsage || '',
+      checkInReasons: Array.isArray(entryData.checkInReasons) ? entryData.checkInReasons : [],
+      checkInNote: entryData.checkInNote || ''
+    };
+    setState((prev) => ({
+      ...prev,
+      history: [record, ...prev.history]
+    }));
+    showToast(`Added "${record.name}" to your baseline!`, 'emerald');
   };
 
   const editCoolingItem = (id, patch) => {
@@ -744,12 +1098,13 @@ export default function App() {
 
   const handleExportBackup = () => {
     const exportPayload = {
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       app: 'Hold On.',
       inventory: state.inventory,
       coolingList: state.coolingList,
       history: state.history,
+      profile: userProfile,
       dismissedSuggestions: state.dismissedSuggestions || [],
       settings: state.settings
     };
@@ -773,6 +1128,10 @@ export default function App() {
       suggestionsAbortRef.current.abort();
       suggestionsAbortRef.current = null;
     }
+    if (summaryAbortRef.current) {
+      summaryAbortRef.current.abort();
+      summaryAbortRef.current = null;
+    }
     setState((prev) => ({
       ...DEFAULT_STATE,
       apiKey: prev.apiKey,
@@ -787,11 +1146,14 @@ export default function App() {
       }
     }));
     setVerdict(null);
+    setCheckInModalState(null);
+    setRecentPurchaseBanner(null);
     setSuggestionsBatch(null);
     seenSuggestionNamesRef.current = [];
     localRefreshSeedRef.current = 0;
     setIsRefreshingSuggestions(false);
-    showToast('All items, timers, and stats cleared (API keys kept).', 'dark');
+    setIsSynthesizingSummary(false);
+    showToast('All items, timers, patterns, and stats cleared (API keys kept).', 'dark');
   };
 
   const updateSettings = (patch) => {
@@ -858,8 +1220,13 @@ export default function App() {
       readyCount: readyCoolingCount
     },
     { id: 'owned', label: `Owned (${state.inventory.length})`, icon: 'box' },
-    { id: 'stats', label: 'Stats', icon: 'piggy' },
-    { id: 'settings', label: 'Settings', icon: 'settings' }
+    { id: 'patterns', label: 'Patterns', icon: 'compass' },
+    {
+      id: 'stats',
+      label: 'Stats',
+      icon: 'piggy',
+      alertCount: pendingRegretCheckIns.length
+    }
   ];
 
   const mobileTabs = [
@@ -872,9 +1239,31 @@ export default function App() {
       readyCount: readyCoolingCount
     },
     { id: 'owned', label: 'Owned', icon: 'box' },
-    { id: 'stats', label: 'Stats', icon: 'piggy' },
-    { id: 'settings', label: 'Settings', icon: 'settings' }
+    { id: 'patterns', label: 'Patterns', icon: 'compass' },
+    {
+      id: 'stats',
+      label: 'Stats',
+      icon: 'piggy',
+      badge: pendingRegretCheckIns.length,
+      badgeTone: 'amber'
+    }
   ];
+
+  const activeCheckInEntry = useMemo(() => {
+    if (!checkInModalState?.entryId) return null;
+    return state.history.find((h) => h.id === checkInModalState.entryId) || null;
+  }, [checkInModalState, state.history]);
+
+  const activeCheckInQueueInfo = useMemo(() => {
+    if (!checkInModalState) return null;
+    const total = Array.isArray(checkInModalState.queueIds) ? checkInModalState.queueIds.length : 1;
+    const currentIndex = Math.max(0, (checkInModalState.queueIds || []).indexOf(checkInModalState.entryId));
+    return {
+      isGate: Boolean(checkInModalState.isGate),
+      currentIndex,
+      total
+    };
+  }, [checkInModalState]);
 
   return (
     <div className="min-h-screen flex flex-col pb-24 md:pb-12 text-zinc-900 dark:text-zinc-100">
@@ -944,6 +1333,21 @@ export default function App() {
             >
               <Icon name={isDark ? 'sun' : 'moon'} className="w-3.5 h-3.5" />
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab(activeTab === 'settings' ? 'check' : 'settings')}
+              aria-label="Open Settings"
+              aria-pressed={activeTab === 'settings'}
+              title="Settings"
+              className={`p-2 rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
+                activeTab === 'settings'
+                  ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                  : 'border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <Icon name="settings" className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
 
@@ -973,6 +1377,14 @@ export default function App() {
                     title={`${tab.readyCount} ready to decide`}
                     className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
                   />
+                )}
+                {tab.alertCount > 0 && (
+                  <span
+                    title={`${tab.alertCount} overdue 30-day check-in${tab.alertCount === 1 ? '' : 's'}`}
+                    className="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-extrabold shrink-0"
+                  >
+                    {tab.alertCount}
+                  </span>
                 )}
               </button>
             ))}
@@ -1023,6 +1435,7 @@ export default function App() {
             thisMonthSpent={historyInsights.thisMonthSpent}
             skipStreak={historyInsights.skipStreak}
             pendingRegretCheckIns={pendingRegretCheckIns}
+            recentPurchaseBanner={recentPurchaseBanner}
             form={{
               itemName,
               setItemName,
@@ -1044,7 +1457,7 @@ export default function App() {
             verdictRef={verdictRef}
             onSubmit={(e) => {
               e.preventDefault();
-              runRealityCheck(buildCurrentSnapshot());
+              handleSubmitRealityCheck(buildCurrentSnapshot());
             }}
             onRecheckVerdict={(snapshot) => runRealityCheck(snapshot)}
             onCancelAnalysis={() => {
@@ -1058,8 +1471,11 @@ export default function App() {
             onAddInventoryItem={addInventoryItem}
             onLogDecision={(outcome) => logDecision(outcome)}
             onParkVerdict={(hrs) => parkInCoolingList(hrs)}
-            onRateRegret={rateHistoryRegret}
+            onOpenCheckIn={openCheckInModal}
+            onDismissRecentPurchase={() => setRecentPurchaseBanner(null)}
+            onDownloadThirtyDayReminder={() => showToast('Day-30 check-in calendar reminder (.ics) downloaded!', 'emerald')}
             onDismissOnboarding={() => setState((prev) => ({ ...prev, onboardingDismissed: true }))}
+            onOpenPatterns={() => setActiveTab('patterns')}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -1102,6 +1518,29 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'patterns' && (
+          <PatternsTab
+            profile={userProfile}
+            history={state.history}
+            currency={state.settings.currency}
+            hasAnyApiKey={hasAnyApiKey}
+            activeProviderName={activeProviderMeta?.shortName || 'AI'}
+            isSynthesizingSummary={isSynthesizingSummary}
+            onUpdateProfile={updateProfile}
+            onToggleProfileListItem={toggleProfileListItem}
+            onAddProfileListItem={addProfileListItem}
+            onRemoveProfileListItem={removeProfileListItem}
+            onAddTakeaway={addProfileTakeaway}
+            onRemoveTakeaway={removeProfileTakeaway}
+            onApplyExternalImport={applyExternalProfileImport}
+            onSynthesizeSummary={synthesizeProfileSummary}
+            onAddBaselinePurchase={addBaselinePurchase}
+            onDeleteHistoryItem={deleteHistoryItem}
+            onOpenSettings={() => setActiveTab('settings')}
+            showToast={showToast}
+          />
+        )}
+
         {activeTab === 'stats' && (
           <StatsTab
             history={state.history}
@@ -1113,8 +1552,11 @@ export default function App() {
             thisMonthSpent={historyInsights.thisMonthSpent}
             skipStreak={historyInsights.skipStreak}
             pendingRegretCheckIns={pendingRegretCheckIns}
-            onRateRegret={rateHistoryRegret}
+            upcomingRegretCheckIns={upcomingRegretCheckIns}
+            onOpenCheckIn={openCheckInModal}
+            onDownloadThirtyDayReminder={() => showToast('Day-30 check-in calendar reminder (.ics) downloaded!', 'emerald')}
             onDeleteHistoryItem={deleteHistoryItem}
+            onOpenPatterns={() => setActiveTab('patterns')}
           />
         )}
 
@@ -1133,6 +1575,26 @@ export default function App() {
           />
         )}
       </main>
+
+      {/* 30-Day Accountability Check-In & Debrief Modal */}
+      {activeCheckInEntry && (
+        <RegretCheckInModal
+          entry={activeCheckInEntry}
+          queueInfo={activeCheckInQueueInfo}
+          currency={state.settings.currency}
+          profile={userProfile}
+          hasAnyApiKey={hasAnyApiKey}
+          activeProviderName={activeProviderMeta?.shortName || 'AI'}
+          apiKeys={state.apiKeys}
+          settings={state.settings}
+          onSaveCheckIn={saveStructuredCheckIn}
+          onSaveDebriefTakeaway={saveDebriefTakeaway}
+          onSnoozeGate={snoozeGateCheckIns}
+          onClose={() => setCheckInModalState(null)}
+          onOpenSettings={() => setActiveTab('settings')}
+          showToast={showToast}
+        />
+      )}
 
       {/* Mobile Sticky Bottom Navigation */}
       <nav
@@ -1158,7 +1620,11 @@ export default function App() {
               {tab.badge > 0 && (
                 <span
                   className={`absolute top-1 right-2 min-w-[18px] h-[18px] px-1 rounded-full text-white text-[9px] font-extrabold flex items-center justify-center ${
-                    tab.readyCount > 0 ? 'bg-emerald-600' : 'bg-rose-600'
+                    tab.badgeTone === 'amber'
+                      ? 'bg-amber-500'
+                      : tab.readyCount > 0
+                        ? 'bg-emerald-600'
+                        : 'bg-rose-600'
                   }`}
                 >
                   {tab.badge > 99 ? '99+' : tab.badge}

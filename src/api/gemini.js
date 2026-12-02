@@ -6,12 +6,16 @@ export {
 } from './providers/gemini.js';
 
 export {
+  buildDebriefMessages,
   buildInventorySuggestionMessages,
+  buildProfileSummaryMessages,
   buildRealityCheckMessages,
   buildRealityCheckPrompt,
   CATEGORY_INVENTORY_PROMPTS,
   normalizeAiVerdict,
+  normalizeDebriefResponse,
   normalizeInventorySuggestions,
+  normalizeProfileSummary,
   parseAiJsonResponse
 } from './prompt.js';
 

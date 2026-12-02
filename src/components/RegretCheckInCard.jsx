@@ -1,8 +1,7 @@
-import { REGRET_OPTIONS } from '../utils/analytics.js';
 import { formatMoney } from '../utils/format.js';
 import { Icon } from './Icon.jsx';
 
-export function RegretCheckInCard({ items, currency, onRate }) {
+export function RegretCheckInCard({ items, currency, onOpenCheckIn, onRate }) {
   if (!items || items.length === 0) return null;
 
   return (
@@ -12,11 +11,11 @@ export function RegretCheckInCard({ items, currency, onRate }) {
           <Icon name="clock" className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
           <div>
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-950 dark:text-amber-200">
-              30-Day Regret Check-In ({items.length})
+              30-Day Accountability Check-In ({items.length})
             </h3>
             <p className="text-[11px] text-amber-900/80 dark:text-amber-200/70">
-              Still glad you bought {items.length === 1 ? 'this' : 'these'}? Honest feedback sharpens future reality
-              checks.
+              Time to account for how {items.length === 1 ? 'this purchase is' : 'these purchases are'} actually going.
+              Honest check-ins sharpen future reality checks.
             </p>
           </div>
         </div>
@@ -35,24 +34,32 @@ export function RegretCheckInCard({ items, currency, onRate }) {
                 <div className="text-[11px] text-stone-600 dark:text-zinc-400">
                   {formatMoney(entry.price, currency)} • {entry.category} • {daysAgo}d ago
                 </div>
+                {entry.note && (
+                  <div className="text-[11px] text-stone-500 dark:text-zinc-400 italic truncate mt-0.5">
+                    Excuse: “{entry.note}”
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                {REGRET_OPTIONS.map((opt) => (
+                {onOpenCheckIn ? (
                   <button
-                    key={opt.id}
                     type="button"
-                    onClick={() => onRate(entry.id, opt.id)}
-                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
-                      opt.id === 'regret'
-                        ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60'
-                        : opt.id === 'worth_it'
-                        ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
-                        : 'bg-stone-50 dark:bg-zinc-800 border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-700'
-                    }`}
+                    onClick={() => onOpenCheckIn(entry)}
+                    className="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 hover:opacity-90 text-white dark:text-zinc-900 text-[11px] font-extrabold transition"
                   >
-                    {opt.emoji} {opt.label}
+                    Account for It →
                   </button>
-                ))}
+                ) : (
+                  onRate && (
+                    <button
+                      type="button"
+                      onClick={() => onRate(entry.id, 'regret')}
+                      className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border bg-rose-50 text-rose-800"
+                    >
+                      Rate
+                    </button>
+                  )
+                )}
               </div>
             </div>
           );

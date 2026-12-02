@@ -62,6 +62,7 @@ export async function callAnthropicMessages({
   prompt,
   systemPrompt,
   userPrompt,
+  messages,
   temperature = 0.75,
   maxTokens = 700,
   signal,
@@ -70,11 +71,21 @@ export async function callAnthropicMessages({
   const cleanModel = (model || DEFAULT_ANTHROPIC_MODEL).trim();
   const url = 'https://api.anthropic.com/v1/messages';
 
+  const normalizedMessages =
+    Array.isArray(messages) && messages.length > 0
+      ? messages
+          .filter((m) => m && typeof m.content === 'string' && m.content.trim())
+          .map((m) => ({
+            role: m.role === 'assistant' ? 'assistant' : 'user',
+            content: m.content
+          }))
+      : [{ role: 'user', content: userPrompt || prompt || '' }];
+
   const body = {
     model: cleanModel,
     max_tokens: maxTokens,
     temperature,
-    messages: [{ role: 'user', content: userPrompt || prompt || '' }]
+    messages: normalizedMessages
   };
   if (systemPrompt) {
     body.system = systemPrompt;

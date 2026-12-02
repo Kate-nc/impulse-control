@@ -90,3 +90,42 @@ export function downloadCoolingReminderIcs(item, currency) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+export function buildThirtyDayCheckInIcs(entry, currency = '£', daysAhead = 30) {
+  const baseMs = Number(entry?.resolvedAt) || Date.now();
+  const startMs = Math.max(Date.now() + 60 * 1000, baseMs + daysAhead * 86400 * 1000);
+  const endMs = startMs + 15 * 60 * 1000;
+  const lines = [
+    `30-Day Accountability Check-In for: ${entry.name} (${formatMoney(entry.price, currency)})`,
+    entry.note ? `Your original excuse: "${entry.note}"` : '',
+    entry.estimatedUses > 0 ? `You estimated using it ${entry.estimatedUses}x/year.` : '',
+    entry.thirtyDayForecast ? `Original 30-day forecast: ${entry.thirtyDayForecast}` : '',
+    'Open Hold On. to rate whether it was Worth it, Meh, or Regret — and why.'
+  ].filter(Boolean);
+
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Hold On.//Impulse Control//EN',
+    'BEGIN:VEVENT',
+    `UID:${entry.id || Date.now()}-30d@holdon.local`,
+    `DTSTAMP:${toIcsUtcTimestamp(Date.now())}`,
+    `DTSTART:${toIcsUtcTimestamp(startMs)}`,
+    `DTEND:${toIcsUtcTimestamp(endMs)}`,
+    `SUMMARY:${escapeIcsText(`Hold On. 30-Day Check-In: ${entry.name} (${formatMoney(entry.price, currency)})`)}`,
+    `DESCRIPTION:${escapeIcsText(lines.join('\n'))}`,
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n');
+}
+
+export function downloadThirtyDayCheckInIcs(entry, currency = '£', daysAhead = 30) {
+  const ics = buildThirtyDayCheckInIcs(entry, currency, daysAhead);
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `hold-on-30day-${(entry.name || 'item').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 28) || 'checkin'}.ics`;
+  a.click();
+  URL.revokeObjectURL(url);
+}

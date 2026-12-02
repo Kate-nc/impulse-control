@@ -188,6 +188,7 @@ export function SettingsTab({
           Array.isArray(parsed.inventory) ||
           Array.isArray(parsed.coolingList) ||
           Array.isArray(parsed.history) ||
+          (parsed.profile && typeof parsed.profile === 'object') ||
           (parsed.settings && typeof parsed.settings === 'object');
         if (!hasKnownField) {
           throw new Error('Missing Hold On. backup fields');
@@ -198,7 +199,8 @@ export function SettingsTab({
           counts: {
             inventory: Array.isArray(parsed.inventory) ? parsed.inventory.length : 0,
             coolingList: Array.isArray(parsed.coolingList) ? parsed.coolingList.length : 0,
-            history: Array.isArray(parsed.history) ? parsed.history.length : 0
+            history: Array.isArray(parsed.history) ? parsed.history.length : 0,
+            hasProfile: Boolean(parsed.profile && typeof parsed.profile === 'object')
           }
         });
       } catch {

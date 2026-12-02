@@ -1,4 +1,5 @@
-import { TRIGGERS } from '../data/catalog.js';
+import { CHECK_IN_USAGE_OPTIONS, TRIGGERS } from '../data/catalog.js';
+import { mergeProfiles, normalizeProfile } from './profileImport.js';
 
 export const REGRET_OPTIONS = [
   { id: 'worth_it', label: 'Worth it', emoji: '👍' },
@@ -6,9 +7,15 @@ export const REGRET_OPTIONS = [
   { id: 'regret', label: 'Regret', emoji: '😬' }
 ];
 
+export function formatUsageLabel(usageId) {
+  const found = CHECK_IN_USAGE_OPTIONS.find((u) => u.id === usageId);
+  return found ? found.label : '';
+}
+
 export function computeSkipStreak(history) {
   if (!Array.isArray(history) || history.length === 0) return 0;
-  const sorted = [...history].sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0));
+  const liveOnly = history.filter((h) => !h?.isBaselineSeed);
+  const sorted = [...liveOnly].sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0));
   let streak = 0;
   for (const entry of sorted) {
     if (entry.outcome === 'skipped') streak += 1;
@@ -23,7 +30,7 @@ export function computeMonthlySpend(history, nowMs = Date.now()) {
   const year = nowDate.getFullYear();
   const month = nowDate.getMonth();
   return history.reduce((sum, h) => {
-    if (h.outcome !== 'bought' || !h.resolvedAt) return sum;
+    if (!h || h.isBaselineSeed || h.outcome !== 'bought' || !h.resolvedAt) return sum;
     const d = new Date(h.resolvedAt);
     if (d.getFullYear() === year && d.getMonth() === month) {
       return sum + (Number(h.price) || 0);
@@ -36,8 +43,53 @@ export function getPendingRegretCheckIns(history, nowMs = Date.now(), daysThresh
   if (!Array.isArray(history) || history.length === 0) return [];
   const cutoffMs = daysThreshold * 86400 * 1000;
   return history
-    .filter((h) => h.outcome === 'bought' && !h.regretRating && h.resolvedAt && nowMs - h.resolvedAt >= cutoffMs)
+    .filter(
+      (h) =>
+        h &&
+        !h.isBaselineSeed &&
+        h.outcome === 'bought' &&
+        !h.regretRating &&
+        h.resolvedAt &&
+        nowMs - h.resolvedAt >= cutoffMs
+    )
     .sort((a, b) => (a.resolvedAt || 0) - (b.resolvedAt || 0));
+}
+
+export function getActionableRegretCheckIns(history, nowMs = Date.now(), daysThreshold = 30) {
+  return getPendingRegretCheckIns(history, nowMs, daysThreshold).filter(
+    (h) => !h.checkInSnoozedUntil || h.checkInSnoozedUntil <= nowMs
+  );
+}
+
+export function getUpcomingRegretCheckIns(history, nowMs = Date.now(), daysThreshold = 30) {
+  if (!Array.isArray(history) || history.length === 0) return [];
+  const cutoffMs = daysThreshold * 86400 * 1000;
+  return history
+    .filter(
+      (h) =>
+        h &&
+        !h.isBaselineSeed &&
+        h.outcome === 'bought' &&
+        !h.regretRating &&
+        h.resolvedAt &&
+        nowMs - h.resolvedAt < cutoffMs
+    )
+    .map((h) => {
+      const dueAt = (h.resolvedAt || nowMs) + cutoffMs;
+      const daysRemaining = Math.max(1, Math.ceil((dueAt - nowMs) / 86400000));
+      return { ...h, dueAt, daysRemaining };
+    })
+    .sort((a, b) => a.dueAt - b.dueAt);
+}
+
+function summarizeHistoryOutcome(entry) {
+  return {
+    name: entry.name,
+    price: Number(entry.price) || 0,
+    usage: formatUsageLabel(entry.checkInUsage),
+    reasons: Array.isArray(entry.checkInReasons) ? entry.checkInReasons.slice(0, 3) : [],
+    note: typeof entry.checkInNote === 'string' ? entry.checkInNote.trim() : ''
+  };
 }
 
 export function computeHistoryInsights(history, category = '', nowMs = Date.now(), trigger = '') {
@@ -45,20 +97,43 @@ export function computeHistoryInsights(history, category = '', nowMs = Date.now(
   const skipStreak = computeSkipStreak(safeHistory);
   const thisMonthSpent = computeMonthlySpend(safeHistory, nowMs);
 
-  const bought = safeHistory.filter((h) => h.outcome === 'bought');
-  const totalRegrets = bought.filter((h) => h.regretRating === 'regret').length;
-  const categoryRegrets = category
-    ? bought.filter((h) => h.category === category && h.regretRating === 'regret').map((h) => h.name)
+  const bought = safeHistory.filter((h) => h && h.outcome === 'bought');
+  const regrettedEntries = bought.filter((h) => h.regretRating === 'regret');
+  const totalRegrets = regrettedEntries.length;
+
+  const categoryRegretEntries = category
+    ? regrettedEntries.filter((h) => h.category === category)
     : [];
-  const categoryWorthIts = category
-    ? bought.filter((h) => h.category === category && h.regretRating === 'worth_it').map((h) => h.name)
+  const categoryWorthItEntries = category
+    ? bought.filter((h) => h.category === category && h.regretRating === 'worth_it')
     : [];
+
+  const categoryRegrets = categoryRegretEntries.map((h) => h.name);
+  const categoryWorthIts = categoryWorthItEntries.map((h) => h.name);
+  const categoryRegretDetails = categoryRegretEntries.slice(0, 3).map(summarizeHistoryOutcome);
+  const categoryWorthItDetails = categoryWorthItEntries.slice(0, 3).map(summarizeHistoryOutcome);
+
+  // Tally recurring regret/meh reasons across all rated purchases (including baseline seeds)
+  const reasonCounts = new Map();
+  for (const entry of bought) {
+    if (entry.regretRating !== 'regret' && entry.regretRating !== 'meh') continue;
+    const reasons = Array.isArray(entry.checkInReasons) ? entry.checkInReasons : [];
+    for (const reason of reasons) {
+      const cleaned = String(reason || '').trim();
+      if (!cleaned) continue;
+      reasonCounts.set(cleaned, (reasonCounts.get(cleaned) || 0) + 1);
+    }
+  }
+  const topRegretReasons = [...reasonCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([reason, count]) => ({ reason, count }));
 
   // Find the trigger with the most bought/regret occurrences (or highest total count)
   let topTrigger = null;
   let triggerStats = null;
   for (const t of TRIGGERS) {
-    const matching = safeHistory.filter((h) => h.trigger === t.id);
+    const matching = safeHistory.filter((h) => h && h.trigger === t.id);
     if (matching.length === 0) continue;
     const boughtCount = matching.filter((h) => h.outcome === 'bought').length;
     const regretCount = matching.filter((h) => h.regretRating === 'regret').length;
@@ -85,6 +160,9 @@ export function computeHistoryInsights(history, category = '', nowMs = Date.now(
     totalRegrets,
     categoryRegrets: categoryRegrets.slice(0, 3),
     categoryWorthIts: categoryWorthIts.slice(0, 3),
+    categoryRegretDetails,
+    categoryWorthItDetails,
+    topRegretReasons,
     topTrigger,
     triggerStats
   };
@@ -108,12 +186,18 @@ export function mergeBackupData(prevState, parsed, mode, defaultSettings) {
     };
   };
 
+  const mergedProfile =
+    parsed.profile && typeof parsed.profile === 'object'
+      ? mergeProfiles(prevState.profile, parsed.profile, mode)
+      : normalizeProfile(prevState.profile);
+
   if (mode === 'replace') {
     return {
       ...prevState,
       inventory: Array.isArray(parsed.inventory) ? parsed.inventory : prevState.inventory,
       coolingList: Array.isArray(parsed.coolingList) ? parsed.coolingList : prevState.coolingList,
       history: Array.isArray(parsed.history) ? parsed.history : prevState.history,
+      profile: mergedProfile,
       dismissedSuggestions: Array.isArray(parsed.dismissedSuggestions)
         ? parsed.dismissedSuggestions.filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim())
         : prevState.dismissedSuggestions || [],
@@ -161,6 +245,7 @@ export function mergeBackupData(prevState, parsed, mode, defaultSettings) {
     inventory: mergedInv,
     coolingList: mergedCool,
     history: mergedHist,
+    profile: mergedProfile,
     dismissedSuggestions: mergedDismissed,
     settings: mergeSettings(prevState.settings)
   };

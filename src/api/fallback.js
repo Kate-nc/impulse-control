@@ -856,12 +856,52 @@ export function findOwnedInventoryMatches(itemName, category, inventory = []) {
   return [...strongDuplicates, ...recipeMatches, ...otherDuplicates].slice(0, 3);
 }
 
+function findMatchingProfileSignal(profile, { item, note, url, category }) {
+  if (!profile || typeof profile !== 'object') return { matchedDangerZone: '', matchedRule: '' };
+  const haystack = `${item || ''} ${note || ''} ${url || ''} ${category || ''}`.toLowerCase();
+
+  let matchedDangerZone = '';
+  if (Array.isArray(profile.dangerZones)) {
+    for (const zone of profile.dangerZones) {
+      const cleaned = String(zone || '').trim();
+      if (!cleaned) continue;
+      const tokens = cleaned
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 4 && !['after', 'when', 'with', 'from', 'apps', 'store', 'shop', 'phone'].includes(t));
+      if (tokens.some((tok) => haystack.includes(tok))) {
+        matchedDangerZone = cleaned;
+        break;
+      }
+    }
+  }
+
+  let matchedRule = '';
+  if (Array.isArray(profile.personalRules)) {
+    for (const rule of profile.personalRules) {
+      const cleaned = String(rule || '').trim();
+      if (!cleaned) continue;
+      const tokens = cleaned
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 4 && !['never', 'always', 'wait', 'days', 'hours', 'before', 'buying', 'shopping', 'anything', 'things', 'that', 'this', 'with'].includes(t));
+      if (tokens.some((tok) => haystack.includes(tok))) {
+        matchedRule = cleaned;
+        break;
+      }
+    }
+  }
+
+  return { matchedDangerZone, matchedRule };
+}
+
 export function generateFallbackVerdict({
   item,
   price,
   category,
   trigger,
   note = '',
+  url = '',
   hoursWorked,
   currency,
   bluntness,
@@ -874,7 +914,10 @@ export function generateFallbackVerdict({
   thisMonthSpent = 0,
   skipStreak = 0,
   categoryRegrets = [],
-  categoryWorthIts = []
+  categoryWorthIts = [],
+  categoryRegretDetails = [],
+  topRegretReasons = [],
+  profile = null
 }) {
   const rawOwnedMatches = findOwnedInventoryMatches(item, category, inventory);
   const hasOwnedOverlap = rawOwnedMatches.length > 0;
@@ -909,12 +952,20 @@ export function generateFallbackVerdict({
   const hasCategoryRegret = Array.isArray(categoryRegrets) && categoryRegrets.length > 0;
   const hasCategoryWorthIt = Array.isArray(categoryWorthIts) && categoryWorthIts.length > 0;
   const isEmotionalTrigger = trigger !== 'problem';
+  const { matchedDangerZone, matchedRule } = findMatchingProfileSignal(profile, {
+    item,
+    note,
+    url,
+    category
+  });
 
   const hasRedFlag =
     hasOwnedOverlap ||
     isOverBudget ||
     hasCategoryRegret ||
     sameCategoryCooling.length > 0 ||
+    Boolean(matchedDangerZone) ||
+    Boolean(matchedRule) ||
     goalPct >= 10 ||
     costPerUse >= 10 ||
     excusePattern === 'shipping' ||
@@ -1000,6 +1051,12 @@ export function generateFallbackVerdict({
 
   // Priority-ranked context signals: pick at most 2 sharp signals so the card stays concise
   const rankedSignals = [];
+  if (matchedRule) {
+    rankedSignals.push(`Remember your own rule: "${matchedRule}".`);
+  }
+  if (matchedDangerZone) {
+    rankedSignals.push(`Heads up: this hits one of your danger zones (${matchedDangerZone}).`);
+  }
   if (isOverBudget) {
     rankedSignals.push(
       `This pushes you ${formatMoney(Math.abs(budgetRemaining), currency)} over your ${formatMoney(monthlyBudget, currency)} monthly fun budget.`
@@ -1017,7 +1074,12 @@ export function generateFallbackVerdict({
     );
   }
   if (hasCategoryRegret) {
-    rankedSignals.push(`You already regretted buying ${categoryRegrets[0]} in ${category}.`);
+    const detail = Array.isArray(categoryRegretDetails) ? categoryRegretDetails[0] : null;
+    const reasonSuffix =
+      detail && Array.isArray(detail.reasons) && detail.reasons.length > 0
+        ? ` (${detail.reasons[0].toLowerCase()})`
+        : '';
+    rankedSignals.push(`You already regretted buying ${categoryRegrets[0]} in ${category}${reasonSuffix}.`);
   }
   if (goalPct >= 3) {
     rankedSignals.push(`That's ${goalPct.toFixed(1)}% of your "${goalName}" goal.`);
@@ -1027,6 +1089,9 @@ export function generateFallbackVerdict({
   }
   if (verdictTier !== 'reasonable' && skipStreak >= 2) {
     rankedSignals.push(`You're on a ${skipStreak}-impulse skip streak—protect it.`);
+  }
+  if (rankedSignals.length === 0 && Array.isArray(topRegretReasons) && topRegretReasons.length > 0 && verdictTier !== 'reasonable') {
+    rankedSignals.push(`Your #1 past regret pattern is "${topRegretReasons[0].reason}"—check if this fits it.`);
   }
   if (rankedSignals.length === 0 && hasCategoryWorthIt && verdictTier === 'pause') {
     rankedSignals.push(`You've been happy with ${categoryWorthIts[0]} before, so a short pause will tell if this measures up.`);

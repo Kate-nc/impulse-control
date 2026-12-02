@@ -250,6 +250,86 @@ export const SMART_ASSOCIATIONS = [
   }
 ];
 
+export const PERSONAL_TRIGGER_PRESETS = [
+  'Late-night scrolling',
+  'Post-work decompression',
+  'Payday splurge',
+  'Fantasy-self / aspirational hobby',
+  'Free-shipping threshold',
+  'Sale / countdown urgency',
+  'Social comparison / influencer haul',
+  'Weekend boredom',
+  'Treating myself after a win'
+];
+
+export const DANGER_ZONE_PRESETS = [
+  'Phone in bed after 10pm',
+  'Amazon / one-click checkout',
+  'TikTok Shop / Instagram ads',
+  'Secondhand apps (Vinted / Depop / eBay)',
+  'Promo emails & flash sales',
+  'Browsing in-store when tired'
+];
+
+export const REGRET_PATTERN_PRESETS = [
+  'Novelty wore off within a week',
+  'Bought for a fantasy version of myself',
+  'Already owned something similar',
+  "Didn't fit / wrong specs",
+  'Too annoying to use or clean',
+  'Clutter guilt / nowhere to store it',
+  'Chasing a temporary mood boost',
+  'Poor quality for the price'
+];
+
+export const WORTH_IT_TRAIT_PRESETS = [
+  'Used daily or weekly',
+  'Replaced something broken or worn out',
+  'Researched & waited 2+ weeks',
+  'Saves real time or daily friction',
+  'Built to last / high quality',
+  'Solved a recurring annoyance'
+];
+
+export const CHECK_IN_USAGE_OPTIONS = [
+  { id: 'never', label: 'Never touched' },
+  { id: 'rarely', label: '1–2 times' },
+  { id: 'occasionally', label: 'Occasionally' },
+  { id: 'regularly', label: 'Regularly' },
+  { id: 'daily', label: 'Almost daily' }
+];
+
+export const CHECK_IN_REGRET_REASONS = [
+  'Novelty wore off',
+  'Bought for fantasy-self',
+  'Already owned similar',
+  "Didn't fit / wrong specs",
+  'Too annoying to use/clean',
+  'Clutter / nowhere to store',
+  'Emotional impulse buy',
+  'Poor quality'
+];
+
+export const CHECK_IN_WORTH_IT_REASONS = [
+  'Use it constantly',
+  'Replaced something broken',
+  'Genuine daily upgrade',
+  'Well-researched & planned',
+  'Great value / durable',
+  'Still brings real joy'
+];
+
+export const DEFAULT_PROFILE = {
+  personalTriggers: [],
+  dangerZones: [],
+  regretPatterns: [],
+  worthItTraits: [],
+  personalRules: [],
+  aiBaselineSummary: '',
+  learnedTakeaways: [],
+  updatedAt: null
+};
+
 export const DEFAULT_STATE = {
   apiKey: '',
   apiKeys: {
@@ -264,6 +344,7 @@ export const DEFAULT_STATE = {
   ],
   coolingList: [],
   history: [],
+  profile: DEFAULT_PROFILE,
   settings: {
     currency: '£',
     hourlyWage: 20,
