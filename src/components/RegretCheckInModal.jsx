@@ -75,6 +75,15 @@ export function RegretCheckInModal({
     }
   }, [messages, step, isAiThinking]);
 
+  useEffect(() => {
+    if (!entry) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [entry, onClose]);
+
   if (!entry) return null;
 
   const daysAgo = entry.resolvedAt

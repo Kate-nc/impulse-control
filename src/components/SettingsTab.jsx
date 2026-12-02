@@ -813,7 +813,13 @@ export function SettingsTab({
             <p className="text-amber-900 dark:text-amber-300">
               Found <strong>{pendingImport.counts.inventory}</strong> inventory items,{' '}
               <strong>{pendingImport.counts.coolingList}</strong> cooling-off items, and{' '}
-              <strong>{pendingImport.counts.history}</strong> history records.
+              <strong>{pendingImport.counts.history}</strong> history records
+              {pendingImport.counts.hasProfile ? (
+                <>
+                  , plus your <strong>Patterns profile</strong>
+                </>
+              ) : null}
+              .
             </p>
             <div className="flex flex-wrap gap-2">
               <button

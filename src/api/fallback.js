@@ -856,20 +856,34 @@ export function findOwnedInventoryMatches(itemName, category, inventory = []) {
   return [...strongDuplicates, ...recipeMatches, ...otherDuplicates].slice(0, 3);
 }
 
+const PROFILE_MATCH_STOP_WORDS = new Set([
+  'after', 'before', 'when', 'with', 'from', 'into', 'over', 'under', 'until',
+  'only', 'just', 'that', 'this', 'them', 'then', 'than', 'have', 'been', 'will',
+  'never', 'always', 'wait', 'days', 'hours', 'week', 'weeks', 'month', 'months',
+  'buying', 'shopping', 'spend', 'spending', 'money', 'price', 'cost', 'worth',
+  'item', 'items', 'thing', 'things', 'anything', 'something', 'without', 'really',
+  'apps', 'store', 'shop', 'phone', 'online', 'late', 'night', 'click', 'checkout'
+]);
+
+function extractProfileMatchTokens(text) {
+  return String(text || '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 4 && !PROFILE_MATCH_STOP_WORDS.has(t));
+}
+
 function findMatchingProfileSignal(profile, { item, note, url, category }) {
   if (!profile || typeof profile !== 'object') return { matchedDangerZone: '', matchedRule: '' };
   const haystack = `${item || ''} ${note || ''} ${url || ''} ${category || ''}`.toLowerCase();
+  const hasToken = (tok) => new RegExp(`\\b${tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i').test(haystack);
 
   let matchedDangerZone = '';
   if (Array.isArray(profile.dangerZones)) {
     for (const zone of profile.dangerZones) {
       const cleaned = String(zone || '').trim();
       if (!cleaned) continue;
-      const tokens = cleaned
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter((t) => t.length >= 4 && !['after', 'when', 'with', 'from', 'apps', 'store', 'shop', 'phone'].includes(t));
-      if (tokens.some((tok) => haystack.includes(tok))) {
+      const tokens = extractProfileMatchTokens(cleaned);
+      if (tokens.some(hasToken)) {
         matchedDangerZone = cleaned;
         break;
       }
@@ -881,11 +895,8 @@ function findMatchingProfileSignal(profile, { item, note, url, category }) {
     for (const rule of profile.personalRules) {
       const cleaned = String(rule || '').trim();
       if (!cleaned) continue;
-      const tokens = cleaned
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter((t) => t.length >= 4 && !['never', 'always', 'wait', 'days', 'hours', 'before', 'buying', 'shopping', 'anything', 'things', 'that', 'this', 'with'].includes(t));
-      if (tokens.some((tok) => haystack.includes(tok))) {
+      const tokens = extractProfileMatchTokens(cleaned);
+      if (tokens.some(hasToken)) {
         matchedRule = cleaned;
         break;
       }

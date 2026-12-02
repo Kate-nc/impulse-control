@@ -1497,6 +1497,46 @@ describe('30-day accountability loop, soft gate snoozing, .ics reminders & AI de
       globalThis.fetch = origFetch;
     }
   });
+
+  it('coalesces consecutive same-role messages in buildDebriefMessages after a retried turn', () => {
+    const { messages } = buildDebriefMessages({
+      entry: { name: 'Desk lamp', price: 40, category: 'Tech & Desk', trigger: 'aesthetic' },
+      checkIn: { rating: 'regret', usageLabel: '1–2 times', reasons: ['Novelty wore off'] },
+      conversation: [
+        { role: 'assistant', content: 'What pulled you in?' },
+        { role: 'user', content: 'First try that errored' },
+        { role: 'user', content: 'Second retry reply' }
+      ],
+      currency: '£'
+    });
+
+    // Strict alternation: user -> assistant -> user
+    expect(messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
+    expect(messages[2].content).toContain('First try that errored');
+    expect(messages[2].content).toContain('Second retry reply');
+  });
+
+  it('avoids false-positive offline rule matches on generic stop-words like after or over', () => {
+    const verdict = generateFallbackVerdict({
+      item: 'Running socks',
+      price: 18,
+      category: 'Hobbies & Fitness',
+      trigger: 'problem',
+      note: 'Need fresh pairs after long runs over the weekend',
+      hoursWorked: 0.9,
+      currency: '£',
+      bluntness: 'playful',
+      inventory: [],
+      profile: {
+        personalRules: ['No clothes shopping after 9pm', 'Wait 7 days on gadgets over £40'],
+        dangerZones: ['Phone in bed after 10pm']
+      }
+    });
+
+    expect(verdict.realityCheck).not.toContain('No clothes shopping after 9pm');
+    expect(verdict.realityCheck).not.toContain('Phone in bed after 10pm');
+  });
 });
+
 
 

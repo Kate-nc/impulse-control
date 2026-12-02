@@ -30,7 +30,7 @@ import {
   mergeBackupData,
   REGRET_OPTIONS
 } from './utils/analytics.js';
-import { formatMoney, normalizeSafeUrl } from './utils/format.js';
+import { downloadThirtyDayCheckInIcs, formatMoney, normalizeSafeUrl } from './utils/format.js';
 import { mergeProfiles, normalizeProfile } from './utils/profileImport.js';
 import { Icon } from './components/Icon.jsx';
 import { RealityCheckTab } from './components/RealityCheckTab.jsx';
@@ -111,6 +111,7 @@ export default function App() {
 
   // 30-Day Accountability Modal & Post-Purchase Reminder Strip
   const [checkInModalState, setCheckInModalState] = useState(null);
+  const [queuedRealityCheck, setQueuedRealityCheck] = useState(null);
   const [recentPurchaseBanner, setRecentPurchaseBanner] = useState(null);
 
   // Patterns AI summary synthesis state
@@ -804,7 +805,7 @@ export default function App() {
       const pendingSnap = currentModal.pendingSnapshot;
       setCheckInModalState(null);
       if (pendingSnap) {
-        runRealityCheck(pendingSnap);
+        setQueuedRealityCheck(pendingSnap);
       }
       return;
     }
@@ -827,9 +828,17 @@ export default function App() {
     setCheckInModalState(null);
     showToast('Snoozed overdue 30-day check-ins for 24h.', 'dark');
     if (pendingSnap) {
-      runRealityCheck(pendingSnap);
+      setQueuedRealityCheck(pendingSnap);
     }
   };
+
+  // Run queued post-gate Reality Check after React commits the updated history & profile state
+  useEffect(() => {
+    if (!queuedRealityCheck) return;
+    const snap = queuedRealityCheck;
+    setQueuedRealityCheck(null);
+    runRealityCheck(snap);
+  }, [queuedRealityCheck]);
 
   // Patterns / Profile handlers
   const updateProfile = (patch) => {
@@ -863,6 +872,11 @@ export default function App() {
     const cleaned = String(value || '').trim();
     if (!cleaned) return;
     const lower = cleaned.toLowerCase();
+    const existingList = Array.isArray(userProfile[field]) ? userProfile[field] : [];
+    if (existingList.some((item) => item.toLowerCase() === lower)) {
+      showToast(`"${cleaned}" is already in your Patterns.`, 'dark');
+      return;
+    }
     setState((prev) => {
       const current = normalizeProfile(prev.profile);
       const list = Array.isArray(current[field]) ? current[field] : [];
@@ -895,6 +909,10 @@ export default function App() {
     const cleaned = String(text || '').trim();
     if (!cleaned) return;
     const lower = cleaned.toLowerCase();
+    if (userProfile.learnedTakeaways.some((t) => t.text.toLowerCase() === lower)) {
+      showToast('That lesson is already saved in My Patterns.', 'dark');
+      return;
+    }
     setState((prev) => {
       const current = normalizeProfile(prev.profile);
       if (current.learnedTakeaways.some((t) => t.text.toLowerCase() === lower)) return prev;
@@ -974,28 +992,33 @@ export default function App() {
   };
 
   const applyExternalProfileImport = ({ profile: incomingProfile, pastPurchases = [], mode = 'merge' }) => {
+    const existingBaselineKeys = new Set(
+      state.history
+        .filter((h) => h.isBaselineSeed)
+        .map((h) => `${h.name.toLowerCase()}|${h.category}`)
+    );
+    const freshSeeds = Array.isArray(pastPurchases)
+      ? pastPurchases.filter((p) => !existingBaselineKeys.has(`${p.name.toLowerCase()}|${p.category}`))
+      : [];
+
     setState((prev) => {
       const mergedProfile = mergeProfiles(prev.profile, incomingProfile, mode);
-      let nextHistory = prev.history;
-      if (Array.isArray(pastPurchases) && pastPurchases.length > 0) {
-        const existingBaselineKeys = new Set(
-          prev.history
-            .filter((h) => h.isBaselineSeed)
-            .map((h) => `${h.name.toLowerCase()}|${h.category}`)
-        );
-        const freshSeeds = pastPurchases.filter(
-          (p) => !existingBaselineKeys.has(`${p.name.toLowerCase()}|${p.category}`)
-        );
-        nextHistory = [...prev.history, ...freshSeeds];
-      }
+      const prevBaselineKeys = new Set(
+        prev.history
+          .filter((h) => h.isBaselineSeed)
+          .map((h) => `${h.name.toLowerCase()}|${h.category}`)
+      );
+      const seedsToAdd = Array.isArray(pastPurchases)
+        ? pastPurchases.filter((p) => !prevBaselineKeys.has(`${p.name.toLowerCase()}|${p.category}`))
+        : [];
       return {
         ...prev,
         profile: mergedProfile,
-        history: nextHistory
+        history: seedsToAdd.length > 0 ? [...prev.history, ...seedsToAdd] : prev.history
       };
     });
     const seedNote =
-      pastPurchases.length > 0 ? ` + ${pastPurchases.length} past purchase${pastPurchases.length === 1 ? '' : 's'}` : '';
+      freshSeeds.length > 0 ? ` + ${freshSeeds.length} past purchase${freshSeeds.length === 1 ? '' : 's'}` : '';
     showToast(
       mode === 'replace'
         ? `Patterns profile replaced${seedNote}!`
@@ -1481,18 +1504,62 @@ export default function App() {
         )}
 
         {activeTab === 'cooling' && (
-          <CoolingOffTab
-            items={sortedCoolingList}
-            readyCount={readyCoolingCount}
-            now={now}
-            currency={state.settings.currency}
-            onLogDecision={logDecision}
-            onExtend={extendCoolingItem}
-            onEditItem={editCoolingItem}
-            onDiscard={discardCoolingItem}
-            onDownloadReminder={() => showToast('Calendar reminder (.ics) downloaded!', 'emerald')}
-            onGoToCheck={() => setActiveTab('check')}
-          />
+          <>
+            {recentPurchaseBanner && (
+              <div className="bg-stone-100/95 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs space-y-0.5 min-w-0">
+                  <div className="font-extrabold text-zinc-900 dark:text-white">
+                    Logged “{recentPurchaseBanner.name}” — 30-day check-in scheduled
+                  </div>
+                  <p className="text-stone-600 dark:text-zinc-400">
+                    Hold On. will ask how it’s actually going in 30 days. Want a calendar nudge or to add it to Owned?
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadThirtyDayCheckInIcs(recentPurchaseBanner, state.settings.currency);
+                      showToast('Day-30 check-in calendar reminder (.ics) downloaded!', 'emerald');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold flex items-center gap-1.5 hover:opacity-90 transition"
+                  >
+                    <Icon name="calendar" className="w-3.5 h-3.5" />
+                    <span>Day-30 Reminder (.ics)</span>
+                  </button>
+                  {!state.inventory.some((i) => i.name.toLowerCase() === recentPurchaseBanner.name.toLowerCase()) && (
+                    <button
+                      type="button"
+                      onClick={() => addInventoryItem(recentPurchaseBanner.name, recentPurchaseBanner.category)}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                    >
+                      + Add to Owned
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Dismiss post-purchase strip"
+                    onClick={() => setRecentPurchaseBanner(null)}
+                    className="p-1.5 rounded-lg text-stone-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition"
+                  >
+                    <Icon name="x" className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+            <CoolingOffTab
+              items={sortedCoolingList}
+              readyCount={readyCoolingCount}
+              now={now}
+              currency={state.settings.currency}
+              onLogDecision={logDecision}
+              onExtend={extendCoolingItem}
+              onEditItem={editCoolingItem}
+              onDiscard={discardCoolingItem}
+              onDownloadReminder={() => showToast('Calendar reminder (.ics) downloaded!', 'emerald')}
+              onGoToCheck={() => setActiveTab('check')}
+            />
+          </>
         )}
 
         {activeTab === 'owned' && (

@@ -744,32 +744,33 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary):
 }`;
 
   const messages = [];
+  const pushCoalesced = (role, content) => {
+    const cleaned = String(content || '').trim();
+    if (!cleaned) return;
+    const prev = messages[messages.length - 1];
+    if (prev && prev.role === role) {
+      prev.content = `${prev.content}\n\n${cleaned}`;
+    } else {
+      messages.push({ role, content: cleaned });
+    }
+  };
+
   if (!Array.isArray(conversation) || conversation.length === 0) {
-    messages.push({
-      role: 'user',
-      content: 'Start my 30-day debrief for this purchase with one sharp, helpful question.'
-    });
+    pushCoalesced('user', 'Start my 30-day debrief for this purchase with one sharp, helpful question.');
   } else {
     // Prefix first turn so both Anthropic and Gemini start with a user message
-    messages.push({
-      role: 'user',
-      content: 'Start my 30-day debrief for this purchase.'
-    });
+    pushCoalesced('user', 'Start my 30-day debrief for this purchase.');
     for (const msg of conversation.slice(-8)) {
       if (!msg || typeof msg.content !== 'string' || !msg.content.trim()) continue;
-      messages.push({
-        role: msg.role === 'assistant' ? 'assistant' : 'user',
-        content: msg.content.trim()
-      });
+      pushCoalesced(msg.role === 'assistant' ? 'assistant' : 'user', msg.content);
     }
     if (requestWrapUp || userTurnCount >= 3) {
-      const last = messages[messages.length - 1];
-      const wrapInstruction = 'Please wrap up this debrief now and distill 1 concrete takeaway I can save to my Patterns profile.';
-      if (last && last.role === 'user') {
-        last.content = `${last.content}\n\n${wrapInstruction}`;
-      } else {
-        messages.push({ role: 'user', content: wrapInstruction });
-      }
+      pushCoalesced(
+        'user',
+        'Please wrap up this debrief now and distill 1 concrete takeaway I can save to my Patterns profile.'
+      );
+    } else if (messages[messages.length - 1]?.role !== 'user') {
+      pushCoalesced('user', 'Continue the debrief with one brief follow-up or takeaway.');
     }
   }
 
