@@ -234,24 +234,32 @@ export function SettingsTab({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Personal Preferences & Savings Goal */}
-      <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 sm:p-6 space-y-5">
-        <h2 className="text-base font-extrabold text-zinc-900 dark:text-white">Preferences</h2>
+    <div className="space-y-5">
+      <div className="space-y-1">
+        <h2 className="font-display text-[30px] sm:text-[34px] text-ink">Settings</h2>
+        <p className="text-[15px] text-soft">
+          Adjust how Hold on. calculates your time, sounds, looks, and backs up your data.
+        </p>
+      </div>
+
+      {/* 1. Preferences */}
+      <div className="bg-surface rounded-[20px] border border-line p-5 sm:p-6 space-y-5">
+        <h3 className="font-display text-[22px] text-ink">Preferences</h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">Currency</span>
+            <span className="block text-[14px] font-bold text-soft mb-1.5">Currency</span>
             <div className="grid grid-cols-3 gap-2">
               {['£', '$', '€'].map((sym) => (
                 <button
                   key={sym}
                   type="button"
+                  aria-pressed={state.settings.currency === sym}
                   onClick={() => onUpdateSettings({ currency: sym })}
-                  className={`py-2 rounded-xl text-sm font-extrabold border transition ${
+                  className={`min-h-[46px] py-2 rounded-[16px] text-[16px] font-extrabold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                     state.settings.currency === sym
-                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                      : 'bg-stone-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700'
+                      ? 'bg-moss text-moss-ink border-moss'
+                      : 'bg-ground/40 text-ink border-line hover:border-moss'
                   }`}
                 >
                   {sym}
@@ -263,16 +271,16 @@ export function SettingsTab({
           <div>
             <label
               htmlFor="settings-hourly-wage"
-              className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5"
+              className="block text-[14px] font-bold text-soft mb-1.5"
             >
-              Hourly Wage (After Tax)
+              Hourly wage (after tax)
             </label>
             <input
               id="settings-hourly-wage"
               type="number"
               inputMode="decimal"
               min="1"
-              step="0.5"
+              step="any"
               value={hourlyWageDraft}
               onChange={(e) => {
                 setHourlyWageDraft(e.target.value);
@@ -282,19 +290,19 @@ export function SettingsTab({
                 }
               }}
               onBlur={commitHourlyWage}
-              className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+              className="w-full min-h-[46px] px-4 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[16px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
             />
           </div>
         </div>
 
         {/* Savings Goal */}
-        <div className="pt-4 border-t border-stone-100 dark:border-zinc-800 space-y-3">
-          <div className="flex items-center gap-2">
-            <Icon name="target" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+        <div className="pt-4 border-t border-line space-y-3">
+          <div className="flex items-start gap-2.5">
+            <Icon name="target" className="w-5 h-5 text-moss shrink-0 mt-0.5" />
             <div>
-              <div className="text-xs font-bold text-stone-800 dark:text-zinc-200">Savings Goal (Optional)</div>
-              <p className="text-[11px] text-stone-600 dark:text-zinc-400">
-                Shows what percentage of your goal an impulse purchase would steal.
+              <div className="text-[15px] font-bold text-ink">Savings goal (optional)</div>
+              <p className="text-[14px] text-soft">
+                Shows what percentage of your goal an impulse purchase would take.
               </p>
             </div>
           </div>
@@ -302,9 +310,9 @@ export function SettingsTab({
             <div className="sm:col-span-2">
               <label
                 htmlFor="settings-goal-name"
-                className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
+                className="block text-[14px] font-bold text-soft mb-1"
               >
-                Goal Name
+                Goal name
               </label>
               <input
                 id="settings-goal-name"
@@ -312,13 +320,13 @@ export function SettingsTab({
                 value={state.settings.goalName || ''}
                 onChange={(e) => onUpdateSettings({ goalName: e.target.value })}
                 placeholder="e.g., Japan Trip, Emergency Fund..."
-                className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-medium text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
             </div>
             <div>
               <label
                 htmlFor="settings-goal-target"
-                className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
+                className="block text-[14px] font-bold text-soft mb-1"
               >
                 Target ({state.settings.currency})
               </label>
@@ -335,24 +343,24 @@ export function SettingsTab({
                 }}
                 onBlur={commitGoalTarget}
                 placeholder="1500"
-                className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
             </div>
           </div>
         </div>
 
         {/* Monthly Fun Money Budget */}
-        <div className="pt-4 border-t border-stone-100 dark:border-zinc-800 space-y-2.5">
-          <div className="flex items-center gap-2">
-            <Icon name="piggy" className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+        <div className="pt-4 border-t border-line space-y-2.5">
+          <div className="flex items-start gap-2.5">
+            <Icon name="piggy" className="w-5 h-5 text-moss shrink-0 mt-0.5" />
             <div>
               <label
                 htmlFor="settings-monthly-budget"
-                className="block text-xs font-bold text-stone-800 dark:text-zinc-200"
+                className="block text-[15px] font-bold text-ink"
               >
-                Monthly Fun-Money Budget (Optional)
+                Monthly fun-money budget (optional)
               </label>
-              <p className="text-[11px] text-stone-600 dark:text-zinc-400">
+              <p className="text-[14px] text-soft">
                 Set a guilt-free monthly spending cap for treats so you know what’s left before buying.
               </p>
             </div>
@@ -371,119 +379,121 @@ export function SettingsTab({
               }}
               onBlur={commitMonthlyBudget}
               placeholder={`e.g. 100 (${state.settings.currency}/month)`}
-              className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+              className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
             />
           </div>
         </div>
 
         {/* Tone & Appearance */}
-        <div className="pt-4 border-t border-stone-100 dark:border-zinc-800 space-y-4">
+        <div className="pt-4 border-t border-line space-y-4">
           <div>
-            <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">
-              De-Influencer Tone
-            </span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <span className="block text-[14px] font-bold text-soft mb-1.5">Coach tone</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {[
                 { id: 'gentle', label: 'Gentle Nudge', desc: 'Calm & supportive' },
                 { id: 'playful', label: 'Playfully Blunt', desc: 'Witty best-friend roast' },
                 { id: 'savage', label: 'Full Roast', desc: 'Zero sugarcoating' }
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => onUpdateSettings({ bluntness: t.id })}
-                  className={`p-3 rounded-2xl border text-left transition ${
-                    state.settings.bluntness === t.id
-                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                      : 'bg-stone-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700'
-                  }`}
-                >
-                  <div className="text-xs font-extrabold">{t.label}</div>
-                  <div
-                    className={`text-[11px] mt-0.5 ${
-                      state.settings.bluntness === t.id
-                        ? 'text-stone-300 dark:text-zinc-600'
-                        : 'text-stone-600 dark:text-zinc-400'
+              ].map((t) => {
+                const active = state.settings.bluntness === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onUpdateSettings({ bluntness: t.id })}
+                    className={`p-3.5 rounded-[16px] border-[1.5px] text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
+                      active
+                        ? 'bg-moss text-moss-ink border-moss'
+                        : 'bg-ground/40 text-ink border-line hover:border-moss'
                     }`}
                   >
-                    {t.desc}
-                  </div>
-                </button>
-              ))}
+                    <div className="text-[15px] font-bold">{t.label}</div>
+                    <div className={`text-[13px] mt-0.5 ${active ? 'opacity-90' : 'text-soft'}`}>
+                      {t.desc}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div>
-            <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">Appearance</span>
+            <span className="block text-[14px] font-bold text-soft mb-1.5">Appearance</span>
             <div className="grid grid-cols-3 gap-2">
               {[
                 { id: 'light', label: 'Light' },
                 { id: 'dark', label: 'Dark' },
                 { id: 'system', label: 'System' }
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onUpdateSettings({ theme: opt.id })}
-                  className={`py-2 rounded-xl text-xs font-bold border transition ${
-                    (state.settings.theme || 'light') === opt.id
-                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                      : 'bg-stone-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              ].map((opt) => {
+                const active = (state.settings.theme || 'light') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onUpdateSettings({ theme: opt.id })}
+                    className={`min-h-[46px] py-2 rounded-[16px] text-[14px] font-bold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
+                      active
+                        ? 'bg-moss text-moss-ink border-moss'
+                        : 'bg-ground/40 text-ink border-line hover:border-moss'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Multi-Provider AI Settings (Bring Your Own Key — Optional & Collapsible) */}
-      <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 sm:p-6 shadow-sm space-y-4">
+      {/* 2. AI coach (optional) — Collapsible */}
+      <div className="bg-surface rounded-[20px] border border-line p-5 sm:p-6 space-y-4">
         <button
           type="button"
           onClick={() => setShowAiSettings((prev) => !prev)}
           aria-expanded={showAiSettings}
-          className="w-full flex items-start justify-between gap-3 text-left"
+          className="w-full min-h-[44px] flex items-start justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-xl"
         >
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <Icon name="key" className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-              <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">
-                AI coach (optional)
-              </h3>
+              <Icon name="key" className="w-5 h-5 text-moss shrink-0" />
+              <h3 className="font-display text-[22px] text-ink">AI coach (optional)</h3>
             </div>
-            <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1 leading-relaxed">
-              Add a Claude or Gemini key for sharper, more personal answers. Without one, the built-in coach works fully
-              offline.
+            <p className="text-[14px] text-soft mt-1 leading-relaxed">
+              Add a Claude or Gemini key for sharper, more personal answers. Without one, the built-in coach works fully offline.
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 pt-1">
             <span
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+              style={
                 configuredProviders.length > 0
-                  ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
-                  : 'bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300'
+                  ? { backgroundColor: 'color-mix(in srgb, var(--leaf) 20%, var(--surface))' }
+                  : undefined
+              }
+              className={`px-3 py-1 rounded-full text-[13px] font-bold border ${
+                configuredProviders.length > 0
+                  ? 'border-leaf text-moss'
+                  : 'bg-ground/50 border-line text-soft'
               }`}
             >
               {configuredProviders.length === 2
-                ? '2 Providers Ready'
+                ? '2 providers ready'
                 : configuredProviders.length === 1
-                  ? `${AI_PROVIDERS[configuredProviders[0]]?.shortName} Active`
+                  ? `${AI_PROVIDERS[configuredProviders[0]]?.shortName} active`
                   : 'Built-in coach'}
             </span>
             <Icon
               name="chevronDown"
-              className={`w-4 h-4 text-stone-500 transition-transform ${showAiSettings ? 'rotate-180' : ''}`}
+              className={`w-5 h-5 text-soft transition-transform ${showAiSettings ? 'rotate-180' : ''}`}
             />
           </div>
         </button>
 
         {showAiSettings && (
-          <div className="space-y-4 pt-2 border-t border-stone-100 dark:border-zinc-800">
+          <div className="space-y-4 pt-3 border-t border-line">
             {/* Provider Switcher */}
-            <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="AI providers">
+            <div className="grid grid-cols-2 gap-2.5" role="tablist" aria-label="AI providers">
               {AI_PROVIDER_IDS.map((pid) => {
                 const meta = AI_PROVIDERS[pid];
                 const hasKey = Boolean((state.apiKeys?.[pid] || '').trim());
@@ -497,37 +507,32 @@ export function SettingsTab({
                     aria-selected={isSelected}
                     disabled={isTestingApi || isDetectingModels}
                     onClick={() => setSelectedProvider(pid)}
-                    className={`p-3 rounded-2xl border text-left transition flex items-center justify-between gap-2 ${
+                    className={`min-h-[60px] p-3.5 rounded-[16px] border-[1.5px] text-left transition flex items-center justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                       isSelected
-                        ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                        : 'bg-stone-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-700'
+                        ? 'bg-moss text-moss-ink border-moss'
+                        : 'bg-ground/40 text-ink border-line hover:border-moss'
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-extrabold flex items-center gap-1.5">
+                      <div className="text-[14px] font-bold flex items-center gap-1.5">
                         <span
-                          className={`w-2 h-2 rounded-full shrink-0 ${
-                            hasKey ? 'bg-emerald-400' : 'bg-stone-300 dark:bg-zinc-600'
+                          aria-hidden="true"
+                          className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                            hasKey ? 'bg-leaf' : 'bg-line'
                           }`}
                         />
                         <span className="truncate">{meta.name}</span>
                       </div>
-                      <div
-                        className={`text-[10px] mt-0.5 ${
-                          isSelected
-                            ? 'text-stone-300 dark:text-zinc-600'
-                            : 'text-stone-500 dark:text-zinc-400'
-                        }`}
-                      >
+                      <div className={`text-[13px] mt-0.5 ${isSelected ? 'opacity-90' : 'text-soft'}`}>
                         {isPrimary ? 'Primary provider' : hasKey ? 'Backup ready' : 'Not configured'}
                       </div>
                     </div>
                     {isPrimary && (
                       <span
-                        className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                        className={`shrink-0 px-2.5 py-0.5 rounded-full text-[13px] font-bold ${
                           isSelected
-                            ? 'bg-white/15 dark:bg-zinc-900/15 text-white dark:text-zinc-900'
-                            : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
+                            ? 'bg-moss-ink/15 text-moss-ink'
+                            : 'bg-surface border border-leaf text-moss'
                         }`}
                       >
                         Default
@@ -539,15 +544,15 @@ export function SettingsTab({
             </div>
 
             {/* Selected Provider Key Panel */}
-            <div className="rounded-2xl bg-stone-50/70 dark:bg-zinc-800/40 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-3.5">
+            <div className="rounded-[16px] bg-ground/45 border border-line p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed">
+                <p className="text-[14px] text-soft leading-relaxed">
                   Get a key from{' '}
                   <a
                     href={providerMeta.keyUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="underline font-semibold text-zinc-900 dark:text-white"
+                    className="underline font-bold text-moss"
                   >
                     {providerMeta.keyUrlLabel}
                   </a>
@@ -560,9 +565,9 @@ export function SettingsTab({
                       onUpdateSettings({ aiProvider: selectedProvider });
                       showToast(`${providerMeta.name} set as primary provider.`, 'emerald');
                     }}
-                    className="shrink-0 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition"
+                    className="shrink-0 min-h-[44px] px-4 py-2 rounded-[14px] bg-moss text-moss-ink hover:opacity-95 text-[14px] font-bold transition"
                   >
-                    Set as Primary
+                    Set as primary
                   </button>
                 )}
               </div>
@@ -578,15 +583,15 @@ export function SettingsTab({
                     value={apiKeyDraft}
                     onChange={(e) => setApiKeyDraft(e.target.value)}
                     placeholder={providerMeta.keyPlaceholder}
-                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                    className="w-full min-h-[46px] pl-3.5 pr-12 py-2.5 rounded-[16px] bg-surface border border-line text-[14px] font-mono text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                   />
                   <button
                     type="button"
                     onClick={() => setShowApiKey(!showApiKey)}
                     aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-soft hover:text-ink rounded-xl"
                   >
-                    <Icon name={showApiKey ? 'eyeOff' : 'eye'} className="w-4 h-4" />
+                    <Icon name={showApiKey ? 'eyeOff' : 'eye'} className="w-5 h-5" />
                   </button>
                 </div>
                 <button
@@ -595,9 +600,9 @@ export function SettingsTab({
                     onSaveProviderKey(selectedProvider, apiKeyDraft.trim(), true);
                     setApiTestResult(null);
                   }}
-                  className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition"
+                  className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-moss text-moss-ink text-[14px] font-bold hover:opacity-95 transition"
                 >
-                  Save Key
+                  Save key
                 </button>
                 {savedKeyForProvider && (
                   <button
@@ -608,7 +613,7 @@ export function SettingsTab({
                       setApiTestResult(null);
                       onSaveProviderKey(selectedProvider, '', true);
                     }}
-                    className="px-3 py-2.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 transition"
+                    className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-surface border border-line text-[14px] font-semibold text-soft hover:text-ink hover:border-moss transition"
                   >
                     Clear
                   </button>
@@ -616,16 +621,16 @@ export function SettingsTab({
               </div>
 
               {/* Model Selector & Diagnostics */}
-              <div className="pt-3 border-t border-stone-200/70 dark:border-zinc-700/70 space-y-3">
+              <div className="pt-3 border-t border-line space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <label
                       htmlFor="settings-model-select"
-                      className="block text-xs font-bold text-stone-700 dark:text-zinc-300"
+                      className="block text-[14px] font-bold text-ink"
                     >
-                      {providerMeta.shortName} Model
+                      {providerMeta.shortName} model
                     </label>
-                    <p className="text-[11px] text-stone-600 dark:text-zinc-400">
+                    <p className="text-[13px] text-soft">
                       Default: <code>{providerMeta.defaultModel}</code>. Pick a model below or enter any custom ID.
                     </p>
                   </div>
@@ -635,7 +640,7 @@ export function SettingsTab({
                       setIsCustomModelMode(!isCustomModelMode);
                       setCustomModelInput(activeModelForProvider);
                     }}
-                    className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white underline"
+                    className="min-h-[44px] inline-flex items-center text-[14px] font-bold text-moss underline underline-offset-2 px-1"
                   >
                     {isCustomModelMode ? 'Use dropdown' : 'Enter custom model ID'}
                   </button>
@@ -649,7 +654,7 @@ export function SettingsTab({
                       value={customModelInput}
                       onChange={(e) => setCustomModelInput(e.target.value)}
                       placeholder={`e.g. ${providerMeta.defaultModel}`}
-                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                      className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-surface border border-line text-[14px] font-mono text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                     />
                     <button
                       type="button"
@@ -664,9 +669,9 @@ export function SettingsTab({
                         setIsCustomModelMode(false);
                         showToast(`${providerMeta.shortName} model set to ${cleaned}`, 'emerald');
                       }}
-                      className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition"
+                      className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-moss text-moss-ink text-[14px] font-bold hover:opacity-95 transition"
                     >
-                      Use Model
+                      Use model
                     </button>
                   </div>
                 ) : (
@@ -679,7 +684,7 @@ export function SettingsTab({
                       setApiTestResult(null);
                       showToast(`${providerMeta.shortName} model set to ${nextModel}`, 'emerald');
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-surface border border-line text-[14px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                   >
                     {modelOptions.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -694,57 +699,55 @@ export function SettingsTab({
                     type="button"
                     disabled={isTestingApi}
                     onClick={handleTestApiConnection}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold transition flex items-center gap-1.5"
+                    className="min-h-[44px] px-4 py-2 rounded-[14px] bg-moss text-moss-ink hover:opacity-95 disabled:opacity-60 text-[14px] font-bold transition inline-flex items-center gap-1.5"
                   >
-                    <Icon name="sparkles" className="w-3.5 h-3.5" />
-                    <span>{isTestingApi ? 'Testing...' : 'Test Connection'}</span>
+                    <Icon name="sparkles" className="w-4 h-4" />
+                    <span>{isTestingApi ? 'Testing…' : 'Test Connection'}</span>
                   </button>
 
                   <button
                     type="button"
                     disabled={isDetectingModels}
                     onClick={handleDetectModels}
-                    className="px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-100 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 disabled:opacity-60 text-zinc-900 dark:text-zinc-200 text-xs font-bold transition flex items-center gap-1.5"
+                    className="min-h-[44px] px-4 py-2 rounded-[14px] bg-surface hover:border-moss border border-line disabled:opacity-60 text-ink text-[14px] font-bold transition inline-flex items-center gap-1.5"
                   >
-                    <Icon name="refresh" className="w-3.5 h-3.5" />
-                    <span>{isDetectingModels ? 'Loading Models...' : 'Detect Available Models'}</span>
+                    <Icon name="refresh" className="w-4 h-4" />
+                    <span>{isDetectingModels ? 'Loading models…' : 'Detect Available Models'}</span>
                   </button>
                 </div>
 
                 {apiTestResult && (
                   <div
-                    className={`rounded-2xl p-3.5 text-xs space-y-1 border ${
+                    className={`rounded-[16px] p-3.5 text-[14px] space-y-1 border ${
                       apiTestResult.ok
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-950 dark:text-emerald-100'
-                        : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-950 dark:text-rose-100'
+                        ? 'bg-surface border-leaf text-ink'
+                        : 'bg-surface border-clay text-clay'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 font-extrabold">
+                    <div className="flex items-center gap-1.5 font-bold">
                       <Icon
                         name={apiTestResult.ok ? 'check' : 'alert'}
-                        className={`w-4 h-4 shrink-0 ${
-                          apiTestResult.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-                        }`}
+                        className={`w-4 h-4 shrink-0 ${apiTestResult.ok ? 'text-moss' : 'text-clay'}`}
                       />
                       <span>
                         {apiTestResult.ok
                           ? 'Connection OK'
                           : `Failed${apiTestResult.status ? ` (HTTP ${apiTestResult.status})` : ''}${
-                              apiTestResult.model ? ` • ${apiTestResult.model}` : ''
+                              apiTestResult.model ? ` · ${apiTestResult.model}` : ''
                             }`}
                       </span>
                     </div>
                     <p
                       className={
                         apiTestResult.ok
-                          ? 'text-emerald-900 dark:text-emerald-200'
-                          : 'font-mono text-[11px] text-rose-800 dark:text-rose-300 break-words'
+                          ? 'text-soft'
+                          : 'font-mono text-[13px] text-ink break-words'
                       }
                     >
                       {apiTestResult.message}
                     </p>
                     {apiTestResult.hint && (
-                      <p className="text-rose-900/90 dark:text-rose-200/90 leading-relaxed">{apiTestResult.hint}</p>
+                      <p className="text-soft leading-relaxed">{apiTestResult.hint}</p>
                     )}
                   </div>
                 )}
@@ -754,12 +757,11 @@ export function SettingsTab({
             {/* Auto-Failover Toggle */}
             <div className="pt-1 flex items-center justify-between gap-3">
               <div>
-                <div className="text-xs font-bold text-stone-800 dark:text-zinc-200">
-                  Auto-Failover (Backup Model &amp; Provider)
+                <div className="text-[15px] font-bold text-ink">
+                  Auto-failover (backup model &amp; provider)
                 </div>
-                <p className="text-[11px] text-stone-600 dark:text-zinc-400">
-                  If your primary model is unavailable or rate-limited, automatically try a backup model and any other
-                  saved provider before using the built-in coach.
+                <p className="text-[14px] text-soft">
+                  If your primary model is unavailable or rate-limited, try a backup model and any other saved provider before using the built-in coach.
                 </p>
               </div>
               <button
@@ -768,15 +770,13 @@ export function SettingsTab({
                 aria-checked={state.settings.autoFailover !== false}
                 aria-label="Toggle automatic AI failover"
                 onClick={() => onUpdateSettings({ autoFailover: state.settings.autoFailover === false })}
-                className={`relative shrink-0 w-11 h-6 p-0.5 rounded-full transition ${
-                  state.settings.autoFailover !== false
-                    ? 'bg-emerald-600'
-                    : 'bg-stone-300 dark:bg-zinc-700'
+                className={`relative shrink-0 w-14 h-8 p-1 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+                  state.settings.autoFailover !== false ? 'bg-moss' : 'bg-line'
                 }`}
               >
                 <span
-                  className={`block w-5 h-5 rounded-full bg-white shadow transform transition ${
-                    state.settings.autoFailover !== false ? 'translate-x-5' : 'translate-x-0'
+                  className={`block w-6 h-6 rounded-full bg-surface transform transition ${
+                    state.settings.autoFailover !== false ? 'translate-x-6' : 'translate-x-0'
                   }`}
                 />
               </button>
@@ -785,11 +785,11 @@ export function SettingsTab({
         )}
       </div>
 
-      {/* Export / Import Backup & Reset */}
-      <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 sm:p-6 space-y-4">
+      {/* 3. Backup & Data */}
+      <div className="bg-surface rounded-[20px] border border-line p-5 sm:p-6 space-y-4">
         <div>
-          <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">Backup, Portability &amp; Data</h3>
-          <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5">
+          <h3 className="font-display text-[22px] text-ink">Backup &amp; data</h3>
+          <p className="text-[14px] text-soft mt-1">
             Your data automatically saves to this browser. Export a JSON backup anytime (API keys are excluded).
           </p>
         </div>
@@ -798,19 +798,19 @@ export function SettingsTab({
           <button
             type="button"
             onClick={onExportBackup}
-            className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-white transition flex items-center gap-1.5"
+            className="min-h-[48px] px-5 py-2.5 rounded-[16px] bg-moss text-moss-ink text-[15px] font-bold hover:opacity-95 transition inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot"
           >
             <Icon name="download" className="w-4 h-4" />
-            <span>Export Backup (.json)</span>
+            <span>Export backup (.json)</span>
           </button>
 
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="px-4 py-2.5 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 text-zinc-900 dark:text-zinc-100 text-xs font-bold transition flex items-center gap-1.5"
+            className="min-h-[48px] px-5 py-2.5 rounded-[16px] bg-surface border border-line hover:border-moss text-ink text-[15px] font-bold transition inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
           >
             <Icon name="upload" className="w-4 h-4" />
-            <span>Import Backup</span>
+            <span>Import backup</span>
           </button>
           <input
             ref={fileInputRef}
@@ -822,17 +822,15 @@ export function SettingsTab({
         </div>
 
         {pendingImport && (
-          <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-2xl p-4 text-xs space-y-2.5">
-            <div className="font-extrabold text-amber-950 dark:text-amber-200">
-              Ready to import: {pendingImport.fileName}
-            </div>
-            <p className="text-amber-900 dark:text-amber-300">
-              Found <strong>{pendingImport.counts.inventory}</strong> Owned items,{' '}
-              <strong>{pendingImport.counts.coolingList}</strong> Waiting items, and{' '}
-              <strong>{pendingImport.counts.history}</strong> history records
+          <div className="bg-ground/55 border border-line rounded-[16px] p-4 text-[14px] space-y-3">
+            <div className="font-bold text-ink">Ready to import: {pendingImport.fileName}</div>
+            <p className="text-soft">
+              Found <strong className="text-ink">{pendingImport.counts.inventory}</strong> Owned items,{' '}
+              <strong className="text-ink">{pendingImport.counts.coolingList}</strong> Waiting items, and{' '}
+              <strong className="text-ink">{pendingImport.counts.history}</strong> history records
               {pendingImport.counts.hasProfile ? (
                 <>
-                  , plus your <strong>Patterns</strong>
+                  , plus your <strong className="text-ink">Patterns</strong>
                 </>
               ) : null}
               .
@@ -844,7 +842,7 @@ export function SettingsTab({
                   onApplyImport(pendingImport.data, 'merge');
                   setPendingImport(null);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition"
+                className="min-h-[44px] px-4 py-2 rounded-[14px] bg-moss text-moss-ink font-bold hover:opacity-95 transition"
               >
                 Merge with existing
               </button>
@@ -854,14 +852,14 @@ export function SettingsTab({
                   onApplyImport(pendingImport.data, 'replace');
                   setPendingImport(null);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition"
+                className="min-h-[44px] px-4 py-2 rounded-[14px] bg-clay text-clay-ink font-bold hover:opacity-95 transition"
               >
                 Replace all data
               </button>
               <button
                 type="button"
                 onClick={() => setPendingImport(null)}
-                className="px-3.5 py-2 rounded-xl border border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200 font-bold transition"
+                className="min-h-[44px] px-4 py-2 rounded-[14px] border border-line text-soft hover:text-ink font-semibold transition"
               >
                 Cancel
               </button>
@@ -869,17 +867,17 @@ export function SettingsTab({
           </div>
         )}
 
-        <div className="pt-3 border-t border-stone-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-stone-600 dark:text-zinc-400">
-            Want a clean slate? Clears Owned items, Waiting timers, and Kept history (keeps your API key).
+        <div className="pt-4 border-t border-line flex flex-wrap items-center justify-between gap-3">
+          <span className="text-[14px] text-soft">
+            Want a clean slate? Clears Owned items, Waiting timers, Patterns, and Kept history (keeps your API key).
           </span>
           {!confirmReset ? (
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition"
+              className="min-h-[44px] px-4 py-2 rounded-[14px] border border-clay text-clay hover:bg-clay hover:text-clay-ink text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
             >
-              Reset App Data
+              Reset app data
             </button>
           ) : (
             <div className="flex items-center gap-2">
@@ -889,14 +887,14 @@ export function SettingsTab({
                   onResetAllData();
                   setConfirmReset(false);
                 }}
-                className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition"
+                className="min-h-[44px] px-4 py-2 rounded-[14px] bg-clay text-clay-ink hover:opacity-95 text-[14px] font-bold transition"
               >
-                Confirm Reset
+                Confirm reset
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="px-3 py-1.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300"
+                className="min-h-[44px] px-4 py-2 rounded-[14px] border border-line text-[14px] font-semibold text-soft hover:text-ink transition"
               >
                 Cancel
               </button>
