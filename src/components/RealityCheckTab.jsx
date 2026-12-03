@@ -237,7 +237,7 @@ export function RealityCheckTab({
                 type="number"
                 inputMode="decimal"
                 min="1"
-                step="0.5"
+                step="any"
                 value={wagePromptDraft}
                 onChange={(e) => setWagePromptDraft(e.target.value)}
                 aria-label="Hourly wage after tax"
