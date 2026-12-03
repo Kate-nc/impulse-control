@@ -338,10 +338,7 @@ export const DEFAULT_STATE = {
   },
   onboardingDismissed: false,
   dismissedSuggestions: [],
-  inventory: [
-    { id: 'seed-1', name: 'Reusable water bottle', category: 'Everyday Carry', addedAt: Date.now() },
-    { id: 'seed-2', name: 'Notebook & pens', category: 'Everyday Carry', addedAt: Date.now() }
-  ],
+  inventory: [],
   coolingList: [],
   history: [],
   profile: DEFAULT_PROFILE,

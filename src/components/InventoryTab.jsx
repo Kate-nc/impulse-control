@@ -62,7 +62,7 @@ export function InventoryTab({
   }, [quickAddCategory, inventory]);
 
   const showSuggestionsCard =
-    inventory.length > 0 || suggestions.length > 0 || dismissedCount > 0 || isRefreshingSuggestions;
+    inventory.length > 0 || isRefreshingSuggestions;
 
   return (
     <div className="space-y-6">
@@ -288,7 +288,9 @@ export function InventoryTab({
 
         {filteredInventory.length === 0 ? (
           <p className="text-xs text-stone-600 dark:text-zinc-400 py-4 text-center">
-            No matching items found. Add an item above or open Quick-Add below!
+            {inventory.length === 0
+              ? 'Nothing logged yet. Add items you already have above, or tap common staples below.'
+              : 'No matching items found. Try another search or add an item above.'}
           </p>
         ) : (
           <div className="divide-y divide-stone-100 dark:divide-zinc-800">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AI_PROVIDERS, CATEGORIES, TRIGGERS } from '../data/catalog.js';
+import { AI_PROVIDERS, CATEGORIES, QUICK_ADD_PACKS, TRIGGERS } from '../data/catalog.js';
 import { downloadThirtyDayCheckInIcs, formatHours, formatMoney } from '../utils/format.js';
 import { hasAnyProfileData } from '../utils/profileImport.js';
 import { Icon } from './Icon.jsx';
@@ -114,6 +114,26 @@ export function RealityCheckTab({
       setQuickOwnedDraft('');
     }
   };
+
+  const handleQuickAddStarterChip = (chipName) => {
+    if (!chipName || !verdict?.snapshot) return;
+    const added = onAddInventoryItem(chipName, verdict.snapshot.category);
+    if (added) {
+      setAddedOwnedNames((prev) => [...prev, chipName]);
+    }
+  };
+
+  const verdictStarterChips = (() => {
+    const category = verdict?.snapshot?.category;
+    const pack = category ? QUICK_ADD_PACKS[category] : null;
+    if (!Array.isArray(pack) || pack.length === 0) return [];
+    const ownedSet = new Set(state.inventory.map((i) => i.name.toLowerCase()));
+    const justAddedSet = new Set(addedOwnedNames.map((n) => n.toLowerCase()));
+    return pack
+      .filter((name) => !ownedSet.has(name.toLowerCase()) || justAddedSet.has(name.toLowerCase()))
+      .slice(0, 4)
+      .map((name) => ({ name, alreadyOwned: ownedSet.has(name.toLowerCase()) }));
+  })();
 
   return (
     <div className="space-y-6">
@@ -622,6 +642,26 @@ export function RealityCheckTab({
                   <span>Check What You Already Own</span>
                 </div>
                 <p className="text-sm text-stone-700 dark:text-zinc-300 leading-snug">{verdict.inventoryPrompt}</p>
+                {verdictStarterChips.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {verdictStarterChips.map((chip) => (
+                      <button
+                        key={chip.name}
+                        type="button"
+                        disabled={chip.alreadyOwned}
+                        onClick={() => handleQuickAddStarterChip(chip.name)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1 ${
+                          chip.alreadyOwned
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 cursor-default'
+                            : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700 hover:bg-zinc-900 dark:hover:bg-zinc-100 hover:text-white dark:hover:text-zinc-900 hover:border-zinc-900 dark:hover:border-zinc-100'
+                        }`}
+                      >
+                        <Icon name={chip.alreadyOwned ? 'check' : 'plus'} className="w-3 h-3" />
+                        <span>{chip.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <form onSubmit={handleQuickAddOwned} className="flex flex-col sm:flex-row gap-2 pt-0.5">
                   <label htmlFor="verdict-quick-owned" className="sr-only">
                     Add a similar item you already own

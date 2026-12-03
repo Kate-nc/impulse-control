@@ -1118,6 +1118,18 @@ describe('Likely-Also-Owned suggestions (AI + offline fallback + dismissals)', (
     }
   });
 
+  it('starts with an empty default inventory while preserving existing users saved inventory on migration', () => {
+    expect(DEFAULT_STATE.inventory).toEqual([]);
+    expect(findOwnedInventoryMatches('Electric mug warmer', 'Kitchen & Home', DEFAULT_STATE.inventory)).toEqual([]);
+
+    const existingSeeded = [
+      { id: 'seed-1', name: 'Reusable water bottle', category: 'Everyday Carry', addedAt: 1000 },
+      { id: 'seed-2', name: 'Notebook & pens', category: 'Everyday Carry', addedAt: 1000 }
+    ];
+    const migrated = migrateAppState({ inventory: existingSeeded }, DEFAULT_STATE);
+    expect(migrated.inventory).toEqual(existingSeeded);
+  });
+
   it('migrates and merges dismissedSuggestions cleanly across state versions and backups', () => {
     const migrated = migrateAppState({ apiKey: 'AIza-old', inventory: [] }, DEFAULT_STATE);
     expect(migrated.dismissedSuggestions).toEqual([]);

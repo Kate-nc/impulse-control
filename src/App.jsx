@@ -567,6 +567,7 @@ export default function App() {
   );
 
   const displayedInventorySuggestions = useMemo(() => {
+    if (state.inventory.length === 0) return [];
     const ownedSet = new Set(state.inventory.map((i) => i.name.trim().toLowerCase()));
     const dismissedSet = new Set(dismissedSuggestions.map((n) => n.trim().toLowerCase()));
 
