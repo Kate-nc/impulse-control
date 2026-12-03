@@ -25,7 +25,6 @@ function TagPickerCard({
   presets = [],
   selected = [],
   placeholder = 'Add your own...',
-  accent = 'zinc',
   onToggle,
   onAddCustom,
   onRemove
@@ -38,15 +37,6 @@ function TagPickerCard({
     [selected, presetLower]
   );
 
-  const activePillClass =
-    accent === 'rose'
-      ? 'bg-rose-600 text-white border-rose-600'
-      : accent === 'emerald'
-        ? 'bg-emerald-600 text-white border-emerald-600'
-        : accent === 'amber'
-          ? 'bg-amber-600 text-white border-amber-600'
-          : 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100';
-
   const handleSubmit = (e) => {
     e.preventDefault();
     const cleaned = draft.trim();
@@ -56,14 +46,14 @@ function TagPickerCard({
   };
 
   return (
-    <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-3.5 shadow-sm">
+    <div className="bg-surface rounded-[20px] border border-line p-4 sm:p-5 space-y-3.5">
       <div>
-        <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">{title}</h3>
-        {subtitle && <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5">{subtitle}</p>}
+        <h3 className="text-[16px] font-bold text-ink">{title}</h3>
+        {subtitle && <p className="text-[14px] text-soft mt-0.5">{subtitle}</p>}
       </div>
 
       {presets.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {presets.map((preset) => {
             const isSelected = selectedLower.has(preset.toLowerCase());
             return (
@@ -72,10 +62,10 @@ function TagPickerCard({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onToggle(preset)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-semibold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                   isSelected
-                    ? activePillClass
-                    : 'bg-stone-50 dark:bg-zinc-800/60 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800'
+                    ? 'bg-moss text-moss-ink border-moss'
+                    : 'bg-surface text-ink border-line-strong hover:border-moss'
                 }`}
               >
                 {isSelected ? '✓ ' : '+ '}
@@ -87,20 +77,20 @@ function TagPickerCard({
       )}
 
       {customItems.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 pt-1">
+        <div className="flex flex-wrap gap-2 pt-1">
           {customItems.map((item) => (
             <span
               key={item}
-              className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-xl text-xs font-bold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900"
+              className="inline-flex items-center gap-1 pl-3.5 pr-0.5 min-h-[44px] rounded-full text-[14px] font-bold bg-moss text-moss-ink"
             >
               <span>{item}</span>
               <button
                 type="button"
                 onClick={() => onRemove(item)}
                 aria-label={`Remove ${item}`}
-                className="p-0.5 rounded-md hover:bg-white/20 dark:hover:bg-zinc-900/20 transition"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full hover:bg-ground/20 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot"
               >
-                <Icon name="x" className="w-3 h-3" />
+                <Icon name="x" className="w-4 h-4" />
               </button>
             </span>
           ))}
@@ -113,14 +103,14 @@ function TagPickerCard({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={placeholder}
-          className="flex-1 px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+          className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
         />
         <button
           type="submit"
           disabled={!draft.trim()}
-          className="px-3.5 py-2 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 disabled:opacity-40 text-zinc-900 dark:text-zinc-100 text-xs font-bold transition flex items-center gap-1 shrink-0"
+          className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-surface border border-line-strong hover:border-moss disabled:opacity-40 text-ink text-[14px] font-bold transition inline-flex items-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
         >
-          <Icon name="plus" className="w-3.5 h-3.5" />
+          <Icon name="plus" className="w-4 h-4" />
           <span>Add</span>
         </button>
       </form>
@@ -272,32 +262,34 @@ export function PatternsTab({
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">Patterns</h2>
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                profilePopulated
-                  ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
-                  : 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300'
-              }`}
-            >
-              {profilePopulated ? 'Active in Checks' : 'Not set up yet'}
-            </span>
-          </div>
-          <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1">
-            Tell Hold On. what triggers your impulse buys and why you tend to regret them—every future Check
-            uses this.
-          </p>
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="font-display text-[30px] sm:text-[34px] text-ink">Patterns</h2>
+          <span
+            style={
+              profilePopulated
+                ? { backgroundColor: 'color-mix(in srgb, var(--leaf) 18%, var(--surface))' }
+                : undefined
+            }
+            className={`px-3 py-1 rounded-full text-[13px] font-bold border ${
+              profilePopulated
+                ? 'border-leaf text-moss'
+                : 'bg-surface border-line text-soft'
+            }`}
+          >
+            {profilePopulated ? 'Active in checks' : 'Add a few to sharpen your checks'}
+          </span>
         </div>
+        <p className="text-[15px] text-soft">
+          Tell Hold On. what triggers your impulse buys and why you tend to regret them — every future Check uses this.
+        </p>
       </div>
 
-      {/* Sub-navigation Pills */}
+      {/* Sub-navigation Segmented Control */}
       <div
         role="tablist"
         aria-label="Patterns sections"
-        className="grid grid-cols-3 gap-1.5 bg-stone-200/70 dark:bg-zinc-900 p-1 rounded-2xl border border-transparent dark:border-zinc-800"
+        className="grid grid-cols-3 gap-1.5 bg-surface p-1.5 rounded-[16px] border border-line-strong"
       >
         {[
           { id: 'profile', label: 'Triggers & Rules' },
@@ -313,10 +305,10 @@ export function PatternsTab({
             role="tab"
             aria-selected={section === tab.id}
             onClick={() => setSection(tab.id)}
-            className={`py-2 px-2.5 rounded-xl text-xs font-bold transition ${
+            className={`min-h-[44px] py-2 px-2 rounded-[12px] text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
               section === tab.id
-                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                : 'text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                ? 'bg-moss text-moss-ink'
+                : 'text-soft hover:text-ink'
             }`}
           >
             {tab.label}
@@ -328,79 +320,74 @@ export function PatternsTab({
       {section === 'profile' && (
         <div className="space-y-4">
           {!profilePopulated && (
-            <div className="bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs text-amber-950 dark:text-amber-100 space-y-0.5">
-                <div className="font-extrabold">Want a fast head start?</div>
-                <p className="text-amber-900/90 dark:text-amber-200/80">
-                  Tap a few chips below, log 2–3 past regrets, or hand off your order history to an external AI agent
-                  and paste the summary right in.
+            <div className="bg-surface border border-line rounded-[20px] p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-[14px] space-y-0.5 min-w-0">
+                <div className="font-bold text-ink">Want a fast head start?</div>
+                <p className="text-soft">
+                  Tap a few chips below, log 2–3 past regrets, or hand off your order history to an external AI and paste the summary in.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSection('external')}
-                className="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 transition shrink-0"
+                className="min-h-[44px] px-4 py-2 rounded-[16px] bg-moss text-moss-ink text-[14px] font-bold hover:opacity-95 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot"
               >
-                Use External AI Prompt
+                Use External AI prompt
               </button>
             </div>
           )}
 
           <TagPickerCard
-            title="What Triggers My Impulse Buys"
+            title="What triggers my impulse buys"
             subtitle="Pick the moods, habits, or moments when you’re most likely to start browsing."
             presets={PERSONAL_TRIGGER_PRESETS}
             selected={profile.personalTriggers}
             placeholder="e.g., Sunday evening dread, seeing a friend's haul..."
-            accent="rose"
             onToggle={(item) => onToggleProfileListItem('personalTriggers', item)}
             onAddCustom={(item) => onAddProfileListItem('personalTriggers', item)}
             onRemove={(item) => onRemoveProfileListItem('personalTriggers', item)}
           />
 
           <TagPickerCard
-            title="My Danger Zones (Apps, Stores & Times)"
-            subtitle="Where or when your guard is lowest—Checks will watch for these."
+            title="My danger zones (apps, stores & times)"
+            subtitle="Where or when your guard is lowest — Checks will watch for these."
             presets={DANGER_ZONE_PRESETS}
             selected={profile.dangerZones}
             placeholder="e.g., Etsy on my phone, Sephora sales, Target..."
-            accent="amber"
             onToggle={(item) => onToggleProfileListItem('dangerZones', item)}
             onAddCustom={(item) => onAddProfileListItem('dangerZones', item)}
             onRemove={(item) => onRemoveProfileListItem('dangerZones', item)}
           />
 
           <TagPickerCard
-            title="Why I Tend to Regret Purchases"
-            subtitle="Be brutally honest—these are the exact traps Hold On. will test your excuses against."
+            title="Why I tend to regret purchases"
+            subtitle="Be honest — these are the exact traps Hold On. will test your excuses against."
             presets={REGRET_PATTERN_PRESETS}
             selected={profile.regretPatterns}
             placeholder="e.g., Bought a niche gadget I used twice..."
-            accent="rose"
             onToggle={(item) => onToggleProfileListItem('regretPatterns', item)}
             onAddCustom={(item) => onAddProfileListItem('regretPatterns', item)}
             onRemove={(item) => onRemoveProfileListItem('regretPatterns', item)}
           />
 
           <TagPickerCard
-            title="What Actually Makes a Purchase Worth It"
+            title="What actually makes a purchase worth it"
             subtitle="So the app knows the difference between genuine value and impulse bait for you."
             presets={WORTH_IT_TRAIT_PRESETS}
             selected={profile.worthItTraits}
             placeholder="e.g., Fits my actual routine today..."
-            accent="emerald"
             onToggle={(item) => onToggleProfileListItem('worthItTraits', item)}
             onAddCustom={(item) => onAddProfileListItem('worthItTraits', item)}
             onRemove={(item) => onRemoveProfileListItem('worthItTraits', item)}
           />
 
           {/* Personal Rules / Guardrails */}
-          <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-3.5 shadow-sm">
-            <div className="flex items-center gap-2">
-              <Icon name="shield" className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
+          <div className="bg-surface rounded-[20px] border border-line p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-start gap-2.5">
+              <Icon name="shield" className="w-5 h-5 text-moss shrink-0 mt-0.5" />
               <div>
-                <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">My Personal Guardrails</h3>
-                <p className="text-xs text-stone-600 dark:text-zinc-400">
+                <h3 className="text-[16px] font-bold text-ink">My personal guardrails</h3>
+                <p className="text-[14px] text-soft">
                   Short rules you want your future self (and the coach) to enforce.
                 </p>
               </div>
@@ -411,16 +398,16 @@ export function PatternsTab({
                 {profile.personalRules.map((rule) => (
                   <li
                     key={rule}
-                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200/80 dark:border-zinc-700 text-xs font-semibold text-zinc-900 dark:text-zinc-100"
+                    className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-[16px] bg-ground/45 border border-line text-[15px] font-semibold text-ink"
                   >
                     <span>“{rule}”</span>
                     <button
                       type="button"
                       onClick={() => onRemoveProfileListItem('personalRules', rule)}
                       aria-label={`Remove rule: ${rule}`}
-                      className="p-1 text-stone-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 transition shrink-0"
+                      className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-soft hover:text-clay rounded-xl transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
                     >
-                      <Icon name="x" className="w-3.5 h-3.5" />
+                      <Icon name="x" className="w-4 h-4" />
                     </button>
                   </li>
                 ))}
@@ -432,28 +419,26 @@ export function PatternsTab({
                 type="text"
                 value={ruleDraft}
                 onChange={(e) => setRuleDraft(e.target.value)}
-                placeholder="e.g., No clothes shopping after 9pm; Wait 7 days on any hobby gear..."
-                className="flex-1 px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                placeholder="e.g., No clothes shopping after 9pm; Wait 7 days on hobby gear..."
+                className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
               <button
                 type="submit"
                 disabled={!ruleDraft.trim()}
-                className="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 hover:opacity-90 disabled:opacity-40 text-white dark:text-zinc-900 text-xs font-bold transition shrink-0"
+                className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-moss text-moss-ink hover:opacity-95 disabled:opacity-40 text-[14px] font-bold transition shrink-0"
               >
-                Add Rule
+                Add rule
               </button>
             </form>
           </div>
 
           {/* Learned Takeaways from 30-Day Check-Ins */}
-          <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-3.5 shadow-sm">
-            <div className="flex items-center gap-2">
-              <Icon name="lightbulb" className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+          <div className="bg-surface rounded-[20px] border border-line p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-start gap-2.5">
+              <Icon name="lightbulb" className="w-5 h-5 text-moss shrink-0 mt-0.5" />
               <div>
-                <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">
-                  Lessons Learned from 30-Day Check-Ins
-                </h3>
-                <p className="text-xs text-stone-600 dark:text-zinc-400">
+                <h3 className="text-[16px] font-bold text-ink">Lessons from 30-day check-ins</h3>
+                <p className="text-[14px] text-soft">
                   Distilled from your purchase debriefs (or added directly here) and fed into future Checks.
                 </p>
               </div>
@@ -464,12 +449,12 @@ export function PatternsTab({
                 {profile.learnedTakeaways.map((tk) => (
                   <li
                     key={tk.id}
-                    className="flex items-start justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 text-xs text-amber-950 dark:text-amber-100"
+                    className="flex items-start justify-between gap-2 px-4 py-3 rounded-[16px] bg-ground/45 border border-line text-[15px] text-ink"
                   >
                     <div className="space-y-0.5">
                       <div className="font-semibold leading-snug">{tk.text}</div>
                       {tk.sourceItemName && (
-                        <div className="text-[10px] text-amber-800/80 dark:text-amber-300/80">
+                        <div className="text-[13px] text-soft">
                           From 30-day debrief: {tk.sourceItemName}
                         </div>
                       )}
@@ -478,15 +463,15 @@ export function PatternsTab({
                       type="button"
                       onClick={() => onRemoveTakeaway(tk.id)}
                       aria-label="Remove takeaway"
-                      className="p-1 text-amber-800/70 hover:text-rose-600 dark:text-amber-300/70 dark:hover:text-rose-400 transition shrink-0"
+                      className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-soft hover:text-clay rounded-xl transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
                     >
-                      <Icon name="x" className="w-3.5 h-3.5" />
+                      <Icon name="x" className="w-4 h-4" />
                     </button>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-xs text-stone-500 dark:text-zinc-400">
+              <p className="text-[14px] text-soft">
                 No 30-day lessons yet. Complete a 30-day purchase debrief or jot down a takeaway below.
               </p>
             )}
@@ -496,29 +481,26 @@ export function PatternsTab({
                 type="text"
                 value={takeawayDraft}
                 onChange={(e) => setTakeawayDraft(e.target.value)}
-                placeholder="Add a personal lesson (e.g., Single-use kitchen gadgets always collect dust)..."
-                className="flex-1 px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                placeholder="Add a personal lesson (e.g., Single-use kitchen gadgets collect dust)..."
+                className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
               <button
                 type="submit"
                 disabled={!takeawayDraft.trim()}
-                className="px-3.5 py-2 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 disabled:opacity-40 text-zinc-900 dark:text-zinc-100 text-xs font-bold transition shrink-0"
+                className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-surface border border-line-strong hover:border-moss disabled:opacity-40 text-ink text-[14px] font-bold transition shrink-0"
               >
-                Save Lesson
+                Save lesson
               </button>
             </form>
           </div>
 
           {/* Editable AI Coaching Baseline Summary */}
-          <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-3 shadow-sm">
-            <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="bg-surface rounded-[20px] border border-line p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2.5">
               <div>
-                <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">
-                  Coaching Summary (AI Context)
-                </h3>
-                <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5">
-                  A short summary injected into every AI Check—edit freely, paste from an external AI, or
-                  auto-synthesize from your patterns above.
+                <h3 className="text-[16px] font-bold text-ink">Coaching summary (AI context)</h3>
+                <p className="text-[14px] text-soft mt-0.5">
+                  A short summary injected into every AI Check — edit freely, paste from an external AI, or auto-synthesise from your patterns above.
                 </p>
               </div>
               {hasAnyApiKey ? (
@@ -526,18 +508,18 @@ export function PatternsTab({
                   type="button"
                   disabled={isSynthesizingSummary}
                   onClick={onSynthesizeSummary}
-                  className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 hover:opacity-90 disabled:opacity-50 text-white dark:text-zinc-900 text-xs font-bold transition flex items-center gap-1.5 shrink-0"
+                  className="min-h-[44px] px-4 py-2 rounded-[16px] bg-moss text-moss-ink hover:opacity-95 disabled:opacity-50 text-[14px] font-bold transition inline-flex items-center gap-1.5 shrink-0"
                 >
-                  <Icon name="sparkles" className={`w-3.5 h-3.5 ${isSynthesizingSummary ? 'animate-spin' : ''}`} />
-                  <span>{isSynthesizingSummary ? 'Synthesizing...' : `Synthesize with ${activeProviderName}`}</span>
+                  <Icon name="sparkles" className="w-4 h-4" />
+                  <span>{isSynthesizingSummary ? 'Synthesising…' : `Synthesise with ${activeProviderName}`}</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={onOpenSettings}
-                  className="px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 text-xs font-bold hover:bg-stone-200 dark:hover:bg-zinc-700 transition shrink-0"
+                  className="min-h-[44px] px-4 py-2 rounded-[16px] bg-surface border border-line-strong hover:border-moss text-ink text-[14px] font-bold transition shrink-0"
                 >
-                  Add AI Key to Synthesize
+                  Add AI key to synthesise
                 </button>
               )}
             </div>
@@ -546,8 +528,8 @@ export function PatternsTab({
               rows={4}
               value={profile.aiBaselineSummary || ''}
               onChange={(e) => onUpdateProfile({ aiBaselineSummary: e.target.value })}
-              placeholder="e.g., I tend to impulse buy late at night when stressed from work, especially aesthetic kitchen gadgets and clothes on sale that don't fit my real routine. Purchases that are genuinely worth it almost always replace something broken or get used weekly..."
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300 leading-relaxed"
+              placeholder="e.g., I tend to impulse buy late at night when stressed from work, especially aesthetic kitchen gadgets and clothes on sale that don't fit my real routine..."
+              className="w-full px-4 py-3 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss leading-relaxed"
             />
           </div>
         </div>
@@ -556,97 +538,85 @@ export function PatternsTab({
       {/* SECTION 2: EXTERNAL AI AGENT HANDOFF */}
       {section === 'external' && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-4 shadow-sm">
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 text-[10px] font-extrabold uppercase tracking-wider mb-1.5">
+          <div className="bg-surface rounded-[20px] border border-line p-4 sm:p-5 space-y-4">
+            <div className="space-y-1">
+              <span className="inline-flex px-2.5 py-0.5 rounded-full bg-ground border border-line text-soft text-[13px] font-bold">
                 Step 1
-              </div>
-              <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">
-                Copy a Baseline Prompt for Your External AI Agent
+              </span>
+              <h3 className="text-[17px] font-bold text-ink">
+                Copy a baseline prompt for your external AI
               </h3>
-              <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1 leading-relaxed">
-                Already use Claude, ChatGPT, Gemini, or an agent with access to your receipts/order history? Copy one
-                of these prompts so it can analyze your past purchases or interview you, then give you a clean JSON
-                summary to paste back here.
+              <p className="text-[14px] text-soft leading-relaxed">
+                Already use Claude, ChatGPT, Gemini, or an agent with access to your receipts? Copy one of these prompts so it can analyse your past purchases or interview you, then give you a clean JSON summary to paste back here.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
+                aria-pressed={promptMode === 'orders'}
                 onClick={() => setPromptMode('orders')}
-                className={`p-3.5 rounded-2xl border text-left transition ${
+                className={`p-4 rounded-[16px] border-[1.5px] text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                   promptMode === 'orders'
-                    ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                    : 'bg-stone-50 dark:bg-zinc-800/70 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800'
+                    ? 'bg-moss text-moss-ink border-moss'
+                    : 'bg-surface text-ink border-line-strong hover:border-moss'
                 }`}
               >
-                <div className="text-xs font-extrabold">Analyze Past Orders / Receipts</div>
-                <div
-                  className={`text-[11px] mt-0.5 ${
-                    promptMode === 'orders' ? 'text-stone-300 dark:text-zinc-600' : 'text-stone-600 dark:text-zinc-400'
-                  }`}
-                >
+                <div className="text-[15px] font-bold">Analyse past orders / receipts</div>
+                <div className={`text-[14px] mt-1 ${promptMode === 'orders' ? 'opacity-90' : 'text-soft'}`}>
                   Share Amazon, email receipts, or bank logs with an external AI to spot regret clusters.
                 </div>
               </button>
 
               <button
                 type="button"
+                aria-pressed={promptMode === 'interview'}
                 onClick={() => setPromptMode('interview')}
-                className={`p-3.5 rounded-2xl border text-left transition ${
+                className={`p-4 rounded-[16px] border-[1.5px] text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                   promptMode === 'interview'
-                    ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                    : 'bg-stone-50 dark:bg-zinc-800/70 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800'
+                    ? 'bg-moss text-moss-ink border-moss'
+                    : 'bg-surface text-ink border-line-strong hover:border-moss'
                 }`}
               >
-                <div className="text-xs font-extrabold">Interview Me (6–8 Questions)</div>
-                <div
-                  className={`text-[11px] mt-0.5 ${
-                    promptMode === 'interview'
-                      ? 'text-stone-300 dark:text-zinc-600'
-                      : 'text-stone-600 dark:text-zinc-400'
-                  }`}
-                >
+                <div className="text-[15px] font-bold">Interview me (6–8 questions)</div>
+                <div className={`text-[14px] mt-1 ${promptMode === 'interview' ? 'opacity-90' : 'text-soft'}`}>
                   Have an external AI ask sharp questions about your triggers and past regrets.
                 </div>
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={handleCopyPrompt}
-                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition flex items-center gap-1.5 shadow-sm"
+                className="min-h-[48px] px-5 py-2.5 rounded-[16px] bg-moss text-moss-ink hover:opacity-95 text-[15px] font-extrabold transition inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot"
               >
-                <Icon name="copy" className="w-3.5 h-3.5" />
-                <span>Copy Prompt</span>
+                <Icon name="copy" className="w-4 h-4" />
+                <span>Copy prompt</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowPromptPreview(!showPromptPreview)}
-                className="px-3.5 py-2.5 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition"
+                className="min-h-[48px] px-4 py-2.5 rounded-[16px] bg-surface border border-line-strong hover:border-moss text-ink text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
               >
-                {showPromptPreview ? 'Hide Prompt Text' : 'Preview Prompt Text'}
+                {showPromptPreview ? 'Hide prompt text' : 'Preview prompt text'}
               </button>
             </div>
 
             {showPromptPreview && (
-              <pre className="p-3.5 rounded-2xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-[11px] font-mono text-stone-700 dark:text-zinc-300 whitespace-pre-wrap max-h-64 overflow-y-auto leading-relaxed">
+              <pre className="p-3.5 rounded-[16px] bg-ground/60 border border-line text-[13px] font-mono text-ink whitespace-pre-wrap max-h-64 overflow-y-auto leading-relaxed">
                 {generatedPrompt}
               </pre>
             )}
           </div>
 
-          <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-3.5 shadow-sm">
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 text-[10px] font-extrabold uppercase tracking-wider mb-1.5">
+          <div className="bg-surface rounded-[20px] border border-line p-4 sm:p-5 space-y-3.5">
+            <div className="space-y-1">
+              <span className="inline-flex px-2.5 py-0.5 rounded-full bg-ground border border-line text-soft text-[13px] font-bold">
                 Step 2
-              </div>
-              <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">
-                Paste the AI’s JSON or Summary Here
-              </h3>
-              <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5">
+              </span>
+              <h3 className="text-[17px] font-bold text-ink">Paste the AI’s JSON or summary here</h3>
+              <p className="text-[14px] text-soft">
                 Works with either the structured JSON block (even with surrounding text) or a plain-text summary.
               </p>
             </div>
@@ -659,7 +629,7 @@ export function PatternsTab({
                 if (parsedPreview) setParsedPreview(null);
               }}
               placeholder='Paste the external AI response here (e.g., ```json { "personalTriggers": [...], "regretPatterns": [...], ... } ``` or plain notes)...'
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+              className="w-full px-4 py-3 rounded-[16px] bg-ground/40 border border-line-strong text-[14px] font-mono text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
             />
 
             <div className="flex flex-wrap gap-2">
@@ -667,9 +637,9 @@ export function PatternsTab({
                 type="button"
                 disabled={!externalInput.trim()}
                 onClick={handleParseExternal}
-                className="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 hover:opacity-90 disabled:opacity-40 text-white dark:text-zinc-900 text-xs font-bold transition"
+                className="min-h-[48px] px-5 py-2.5 rounded-[16px] bg-moss text-moss-ink hover:opacity-95 disabled:opacity-40 text-[15px] font-bold transition"
               >
-                Parse &amp; Preview Import
+                Parse &amp; preview import
               </button>
               {externalInput && (
                 <button
@@ -678,7 +648,7 @@ export function PatternsTab({
                     setExternalInput('');
                     setParsedPreview(null);
                   }}
-                  className="px-3.5 py-2.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-600 dark:text-zinc-300"
+                  className="min-h-[48px] px-4 py-2.5 rounded-[16px] border border-line-strong text-[14px] font-semibold text-soft hover:text-ink transition"
                 >
                   Clear
                 </button>
@@ -686,20 +656,23 @@ export function PatternsTab({
             </div>
 
             {parsedPreview && (
-              <div className="bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 rounded-2xl p-4 space-y-3 text-xs">
+              <div className="bg-ground/55 border border-leaf rounded-[16px] p-4 space-y-3 text-[14px]">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="font-extrabold text-emerald-950 dark:text-emerald-200">
+                  <div className="font-bold text-ink">
                     {parsedPreview.mode === 'json'
-                      ? 'Structured Patterns Detected!'
-                      : 'Plain-Text Summary Detected'}
+                      ? 'Structured Patterns detected'
+                      : 'Plain-text summary detected'}
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200 text-[10px] font-extrabold uppercase">
+                  <span
+                    style={{ backgroundColor: 'color-mix(in srgb, var(--leaf) 20%, var(--surface))' }}
+                    className="px-2.5 py-0.5 rounded-full border border-leaf text-moss text-[13px] font-bold"
+                  >
                     {parsedPreview.mode === 'json' ? 'JSON' : 'Text'}
                   </span>
                 </div>
 
                 {parsedPreview.mode === 'json' ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-emerald-900 dark:text-emerald-200">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[14px] text-ink">
                     <div>
                       <strong>{parsedPreview.profile.personalTriggers.length}</strong> triggers
                     </div>
@@ -720,30 +693,29 @@ export function PatternsTab({
                     </div>
                   </div>
                 ) : (
-                  <p className="text-emerald-900 dark:text-emerald-200">
-                    No JSON block found—we’ll save this directly into your editable Coaching Summary.
+                  <p className="text-soft">
+                    No JSON block found — we’ll save this directly into your editable Coaching Summary.
                   </p>
                 )}
 
                 {parsedPreview.profile.aiBaselineSummary && (
-                  <div className="p-2.5 rounded-xl bg-white/80 dark:bg-zinc-900/70 border border-emerald-200/80 dark:border-emerald-900 text-stone-700 dark:text-zinc-300 leading-relaxed">
-                    <strong className="text-zinc-900 dark:text-white">Summary: </strong>
+                  <div className="p-3 rounded-[14px] bg-surface border border-line text-soft leading-relaxed">
+                    <strong className="text-ink">Summary: </strong>
                     {parsedPreview.profile.aiBaselineSummary}
                   </div>
                 )}
 
                 {parsedPreview.pastPurchases.length > 0 && (
-                  <label className="flex items-center gap-2 text-[11px] font-semibold text-emerald-950 dark:text-emerald-200 cursor-pointer">
+                  <label className="flex items-center gap-2.5 text-[14px] font-semibold text-ink cursor-pointer">
                     <input
                       type="checkbox"
                       checked={includeImportedPurchases}
                       onChange={(e) => setIncludeImportedPurchases(e.target.checked)}
-                      className="rounded border-emerald-400"
+                      className="w-5 h-5 rounded accent-moss"
                     />
                     <span>
                       Also seed {parsedPreview.pastPurchases.length} past purchase
-                      {parsedPreview.pastPurchases.length === 1 ? '' : 's'} into my baseline (won’t affect monthly
-                      budget)
+                      {parsedPreview.pastPurchases.length === 1 ? '' : 's'} into my baseline (won’t affect monthly budget)
                     </span>
                   </label>
                 )}
@@ -752,21 +724,21 @@ export function PatternsTab({
                   <button
                     type="button"
                     onClick={() => handleConfirmExternalImport('merge')}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition"
+                    className="min-h-[44px] px-4 py-2 rounded-[14px] bg-moss text-moss-ink font-bold hover:opacity-95 transition"
                   >
                     Merge with Patterns
                   </button>
                   <button
                     type="button"
                     onClick={() => handleConfirmExternalImport('replace')}
-                    className="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold transition"
+                    className="min-h-[44px] px-4 py-2 rounded-[14px] bg-surface border border-line-strong hover:border-moss text-ink font-bold transition"
                   >
                     Replace Patterns
                   </button>
                   <button
                     type="button"
                     onClick={() => setParsedPreview(null)}
-                    className="px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-bold"
+                    className="min-h-[44px] px-4 py-2 rounded-[14px] border border-line-strong text-soft hover:text-ink font-semibold transition"
                   >
                     Cancel
                   </button>
@@ -780,28 +752,26 @@ export function PatternsTab({
       {/* SECTION 3: PAST PURCHASES BASELINE LOGGER */}
       {section === 'baseline' && (
         <div className="space-y-4">
-          <div className="bg-stone-100/90 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-2xl p-3.5 text-xs text-stone-700 dark:text-zinc-300">
-            <strong>Baseline seeds don’t inflate your budget:</strong> Past purchases logged here immediately sharpen
-            your Checks and regret patterns, while staying separate from your Monthly Fun Budget and live Win Rate.
+          <div className="bg-surface border border-line rounded-[20px] p-4 text-[14px] text-soft">
+            <strong className="text-ink">Baseline seeds don’t inflate your budget: </strong>
+            Past purchases logged here sharpen your Checks and regret patterns, while staying separate from your monthly fun budget and live win rate.
           </div>
 
           <form
             onSubmit={handleSubmitBaselinePurchase}
-            className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-4 shadow-sm"
+            className="bg-surface rounded-[20px] border border-line p-4 sm:p-5 space-y-4"
           >
             <div>
-              <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">
-                Log a Telling Past Purchase (Regret or Win)
-              </h3>
-              <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5">
+              <h3 className="text-[16px] font-bold text-ink">Log a telling past purchase (regret or win)</h3>
+              <p className="text-[14px] text-soft mt-0.5">
                 Adding 3–5 memorable regrets and 2–3 worth-it buys gives Hold On. an instant baseline.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <label htmlFor="bp-name" className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1">
-                  Item Name
+                <label htmlFor="bp-name" className="block text-[14px] font-bold text-soft mb-1">
+                  Item name
                 </label>
                 <input
                   id="bp-name"
@@ -809,15 +779,12 @@ export function PatternsTab({
                   value={bpName}
                   onChange={(e) => setBpName(e.target.value)}
                   placeholder="e.g., Electric juicer, Leather ankle boots..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs font-medium text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                 />
               </div>
               <div>
-                <label
-                  htmlFor="bp-price"
-                  className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
-                >
-                  Approx. Price ({currency})
+                <label htmlFor="bp-price" className="block text-[14px] font-bold text-soft mb-1">
+                  Approx. price ({currency})
                 </label>
                 <input
                   id="bp-price"
@@ -828,21 +795,21 @@ export function PatternsTab({
                   value={bpPrice}
                   onChange={(e) => setBpPrice(e.target.value)}
                   placeholder="65"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="bp-cat" className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                <label htmlFor="bp-cat" className="block text-[14px] font-bold text-soft mb-1">
                   Category
                 </label>
                 <select
                   id="bp-cat"
                   value={bpCategory}
                   onChange={(e) => setBpCategory(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-zinc-900 dark:text-white"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                 >
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -852,21 +819,18 @@ export function PatternsTab({
                 </select>
               </div>
               <div>
-                <label
-                  htmlFor="bp-trigger"
-                  className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
-                >
+                <label htmlFor="bp-trigger" className="block text-[14px] font-bold text-soft mb-1">
                   What triggered it?
                 </label>
                 <select
                   id="bp-trigger"
                   value={bpTrigger}
                   onChange={(e) => setBpTrigger(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-zinc-900 dark:text-white"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                 >
                   {TRIGGERS.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.emoji} {t.label}
+                      {t.label}
                     </option>
                   ))}
                 </select>
@@ -875,46 +839,45 @@ export function PatternsTab({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <span className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1.5">
-                  How did it turn out?
-                </span>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {REGRET_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setBpRating(opt.id);
-                        setBpReasons([]);
-                      }}
-                      className={`py-2 px-2 rounded-xl text-xs font-bold border transition ${
-                        bpRating === opt.id
-                          ? opt.id === 'regret'
-                            ? 'bg-rose-600 text-white border-rose-600'
-                            : opt.id === 'worth_it'
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                          : 'bg-stone-50 dark:bg-zinc-800/70 border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-300'
-                      }`}
-                    >
-                      {opt.emoji} {opt.label}
-                    </button>
-                  ))}
+                <span className="block text-[14px] font-bold text-soft mb-1.5">How did it turn out?</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {REGRET_OPTIONS.map((opt) => {
+                    const active = bpRating === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setBpRating(opt.id);
+                          setBpReasons([]);
+                        }}
+                        className={`min-h-[44px] py-2 px-2 rounded-[14px] text-[14px] font-bold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
+                          active
+                            ? opt.id === 'regret'
+                              ? 'bg-surface border-2 border-clay text-clay'
+                              : opt.id === 'worth_it'
+                                ? 'bg-moss text-moss-ink border-moss'
+                                : 'bg-ground border-ink text-ink'
+                            : 'bg-surface border-line-strong text-soft hover:text-ink hover:border-moss'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <div>
-                <label
-                  htmlFor="bp-usage"
-                  className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1.5"
-                >
+                <label htmlFor="bp-usage" className="block text-[14px] font-bold text-soft mb-1.5">
                   How much did you actually use it?
                 </label>
                 <select
                   id="bp-usage"
                   value={bpUsage}
                   onChange={(e) => setBpUsage(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-zinc-900 dark:text-white"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                 >
                   {CHECK_IN_USAGE_OPTIONS.map((u) => (
                     <option key={u.id} value={u.id}>
@@ -926,10 +889,8 @@ export function PatternsTab({
             </div>
 
             <div>
-              <span className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1.5">
-                Why? (pick any that fit)
-              </span>
-              <div className="flex flex-wrap gap-1.5">
+              <span className="block text-[14px] font-bold text-soft mb-1.5">Why? (pick any that fit)</span>
+              <div className="flex flex-wrap gap-2">
                 {reasonChoices.map((reason) => {
                   const active = bpReasons.includes(reason);
                   return (
@@ -938,12 +899,10 @@ export function PatternsTab({
                       type="button"
                       aria-pressed={active}
                       onClick={() => handleToggleBpReason(reason)}
-                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition ${
+                      className={`min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-semibold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                         active
-                          ? bpRating === 'worth_it'
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-rose-600 text-white border-rose-600'
-                          : 'bg-stone-50 dark:bg-zinc-800/70 border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-300'
+                          ? 'bg-moss text-moss-ink border-moss'
+                          : 'bg-surface border-line-strong text-ink hover:border-moss'
                       }`}
                     >
                       {reason}
@@ -954,7 +913,7 @@ export function PatternsTab({
             </div>
 
             <div>
-              <label htmlFor="bp-note" className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1">
+              <label htmlFor="bp-note" className="block text-[14px] font-bold text-soft mb-1">
                 Short lesson / note (optional)
               </label>
               <input
@@ -962,68 +921,68 @@ export function PatternsTab({
                 type="text"
                 value={bpNote}
                 onChange={(e) => setBpNote(e.target.value)}
-                placeholder="e.g., Looked great on Instagram, too annoying to wash so it stayed in the cupboard."
-                className="w-full px-3.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                placeholder="e.g., Looked great online, too annoying to wash so it stayed in the cupboard."
+                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 hover:opacity-90 text-white dark:text-zinc-900 text-xs font-extrabold transition flex items-center justify-center gap-1.5"
+              className="w-full sm:w-auto min-h-[48px] px-6 py-2.5 rounded-[16px] bg-moss text-moss-ink hover:opacity-95 text-[15px] font-extrabold transition inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot"
             >
-              <Icon name="plus" className="w-3.5 h-3.5" />
-              <span>Add to Baseline</span>
+              <Icon name="plus" className="w-4 h-4" />
+              <span>Add to baseline</span>
             </button>
           </form>
 
           {/* Baseline Purchases List */}
-          <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-3 shadow-sm">
-            <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">
-              Baseline Past Purchases ({baselinePurchases.length})
+          <div className="bg-surface rounded-[20px] border border-line p-4 sm:p-5 space-y-3">
+            <h3 className="text-[16px] font-bold text-ink">
+              Baseline past purchases ({baselinePurchases.length})
             </h3>
             {baselinePurchases.length === 0 ? (
-              <p className="text-xs text-stone-500 dark:text-zinc-400">
+              <p className="text-[14px] text-soft">
                 No baseline purchases logged yet. Add a few above or import them via the External AI tab.
               </p>
             ) : (
-              <div className="divide-y divide-stone-100 dark:divide-zinc-800">
+              <div className="divide-y divide-line">
                 {baselinePurchases.map((entry) => {
                   const ratingOpt = REGRET_OPTIONS.find((r) => r.id === entry.regretRating);
                   const usageLabel = formatUsageLabel(entry.checkInUsage);
                   return (
-                    <div key={entry.id} className="py-3 flex items-start justify-between gap-3">
+                    <div key={entry.id} className="py-3.5 flex items-start justify-between gap-3">
                       <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-extrabold text-zinc-900 dark:text-white">{entry.name}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[15px] font-bold text-ink">{entry.name}</span>
                           {entry.price > 0 && (
-                            <span className="text-[11px] font-bold text-stone-600 dark:text-zinc-400">
+                            <span className="text-[14px] font-bold text-soft">
                               {formatMoney(entry.price, currency)}
                             </span>
                           )}
                           {ratingOpt && (
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              className={`px-2.5 py-0.5 rounded-full text-[13px] font-bold border ${
                                 entry.regretRating === 'regret'
-                                  ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200'
+                                  ? 'bg-surface border-clay text-clay'
                                   : entry.regretRating === 'worth_it'
-                                    ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200'
-                                    : 'bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300'
+                                    ? 'bg-moss text-moss-ink border-moss'
+                                    : 'bg-ground/60 border-line text-ink'
                               }`}
                             >
-                              {ratingOpt.emoji} {ratingOpt.label}
+                              {ratingOpt.label}
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-stone-500 dark:text-zinc-400">
+                        <div className="text-[14px] text-soft">
                           {entry.category}
-                          {usageLabel ? ` • Used: ${usageLabel}` : ''}
+                          {usageLabel ? ` · Used: ${usageLabel}` : ''}
                         </div>
                         {Array.isArray(entry.checkInReasons) && entry.checkInReasons.length > 0 && (
-                          <div className="flex flex-wrap gap-1 pt-0.5">
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
                             {entry.checkInReasons.map((r) => (
                               <span
                                 key={r}
-                                className="px-2 py-0.5 rounded-lg bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 text-[10px] font-semibold"
+                                className="px-2.5 py-0.5 rounded-full bg-ground/50 border border-line text-soft text-[13px] font-semibold"
                               >
                                 {r}
                               </span>
@@ -1031,16 +990,16 @@ export function PatternsTab({
                           </div>
                         )}
                         {entry.checkInNote && (
-                          <p className="text-xs text-stone-700 dark:text-zinc-300 italic">“{entry.checkInNote}”</p>
+                          <p className="text-[14px] text-soft italic">“{entry.checkInNote}”</p>
                         )}
                       </div>
                       <button
                         type="button"
                         onClick={() => onDeleteHistoryItem(entry)}
                         aria-label={`Delete baseline entry ${entry.name}`}
-                        className="p-1.5 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition shrink-0"
+                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-soft hover:text-clay rounded-xl transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
                       >
-                        <Icon name="trash" className="w-3.5 h-3.5" />
+                        <Icon name="trash" className="w-4 h-4" />
                       </button>
                     </div>
                   );

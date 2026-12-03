@@ -3,16 +3,116 @@
 /* Enable class-based dark mode (toggled on <html>) */
 @custom-variant dark (&:where(.dark, .dark *));
 
-body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  background-color: #FAF8F5;
-  color: #18181B;
-  -webkit-tap-highlight-color: transparent;
+/* Self-hosted fonts (precached in public/sw.js for full offline PWA support) */
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/fraunces-600-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-html.dark body {
-  background-color: #0F1115;
-  color: #F4F4F5;
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/fraunces-600-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Nunito Sans';
+  font-style: normal;
+  font-weight: 400 800;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url('/fonts/nunito-sans-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Nunito Sans';
+  font-style: normal;
+  font-weight: 400 800;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url('/fonts/nunito-sans-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Exhale colour tokens */
+:root {
+  color-scheme: light;
+  --ground: #E6EDE3;
+  --surface: #F7FAF5;
+  --ink: #1B2A21;
+  --soft: #4B5E52;
+  --line: #C9D6C6;
+  --line-strong: #778B7A;
+  --moss: #2F5A3F;
+  --moss-ink: #FFFFFF;
+  --leaf: #5E8C6A;
+  --apricot: #F2A06E;
+  --apricot-ink: #3A1D0B;
+  --clay: #A63D2A;
+  --clay-ink: #FFFFFF;
+}
+
+.dark {
+  color-scheme: dark;
+  --ground: #0F1713;
+  --surface: #18231D;
+  --ink: #E5EEE7;
+  --soft: #A6B8AC;
+  --line: #2B3A31;
+  --line-strong: #667D6D;
+  --moss: #8FC29F;
+  --moss-ink: #0F1713;
+  --leaf: #7FB08B;
+  --apricot: #F2A06E;
+  --apricot-ink: #2B1406;
+  --clay: #F08A74;
+  --clay-ink: #0F1713;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-moss: var(--moss);
+  --color-moss-ink: var(--moss-ink);
+  --color-leaf: var(--leaf);
+  --color-apricot: var(--apricot);
+  --color-apricot-ink: var(--apricot-ink);
+  --color-clay: var(--clay);
+  --color-clay-ink: var(--clay-ink);
+
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-sans: 'Nunito Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  background-color: var(--ground);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: clip;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-optical-sizing: auto;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-wrap: balance;
 }
 
 ::-webkit-scrollbar {
@@ -21,20 +121,12 @@ html.dark body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #FAF8F5;
-}
-
-html.dark ::-webkit-scrollbar-track {
-  background: #0F1115;
+  background: var(--ground);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D6D3D1;
+  background: var(--line);
   border-radius: 9999px;
-}
-
-html.dark ::-webkit-scrollbar-thumb {
-  background: #3F3F46;
 }
 
 @keyframes fadeInUp {
@@ -52,6 +144,75 @@ html.dark ::-webkit-scrollbar-thumb {
   animation: fadeInUp 0.25s ease-out both;
 }
 
+@keyframes exhaleBreathe {
+  0%,
+  100% {
+    transform: scale(0.86);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-breathe {
+  transform-origin: 50% 50%;
+  transform-box: fill-box;
+  animation: exhaleBreathe 8s ease-in-out infinite;
+}
+
+@keyframes keptRingFill {
+  from {
+    stroke-dashoffset: var(--ring-circumference, 289);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes keptSproutPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-kept-ring {
+  animation: keptRingFill 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-kept-sprout {
+  transform-origin: 50% 65%;
+  transform-box: fill-box;
+  animation: keptSproutPop 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
+}
+
 .safe-bottom-nav {
-  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-breathe,
+  .animate-kept-ring,
+  .animate-kept-sprout,
+  .animate-fadeIn {
+    animation: none !important;
+    transition: none !important;
+  }
+  .animate-kept-ring {
+    stroke-dashoffset: 0 !important;
+  }
+  .animate-kept-sprout {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

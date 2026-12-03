@@ -180,6 +180,47 @@ export function Icon({ name, className = 'w-5 h-5' }) {
         <line x1="22" y1="2" x2="11" y2="13" />
         <polygon points="22 2 15 22 11 13 2 9 22 2" />
       </>
+    ),
+    drop: <path d="M12 3c-4 4-6 7-6 10a6 6 0 0 0 12 0c0-3-2-6-6-10z" />,
+    sprout: (
+      <>
+        <path d="M12 21v-8" />
+        <path d="M12 13c0-4 3-6 7-6 0 4-3 6-7 6z" />
+        <path d="M12 15c0-3-2-5-6-5 0 3 2 5 6 5z" />
+      </>
+    ),
+    breath: (
+      <>
+        <circle cx="12" cy="12" r="9" opacity="0.35" />
+        <circle cx="12" cy="12" r="5" />
+      </>
+    ),
+    arrowLeft: (
+      <>
+        <line x1="19" y1="12" x2="5" y2="12" />
+        <polyline points="12 19 5 12 12 5" />
+      </>
+    ),
+    smartphone: (
+      <>
+        <rect x="7" y="2" width="10" height="20" rx="2" />
+        <path d="M11 18h2" />
+      </>
+    ),
+    pulse: <path d="M3 12h4l3-8 4 16 3-8h4" />,
+    tag: (
+      <>
+        <path d="M20 12l-8 8-9-9V3h8z" />
+        <circle cx="7.5" cy="7.5" r="1.5" />
+      </>
+    ),
+    star: <path d="M12 3l2.5 6H21l-5 4 2 7-6-4-6 4 2-7-5-4h6.5z" />,
+    moreHorizontal: (
+      <>
+        <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+        <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+        <circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      </>
     )
   };
 

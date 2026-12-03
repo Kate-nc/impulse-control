@@ -25,6 +25,50 @@ export function formatCountdown(msRemaining) {
   return `${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`;
 }
 
+export function formatReadyTime(endsAt, now = Date.now()) {
+  const remaining = (Number(endsAt) || 0) - now;
+  if (remaining <= 0) return 'ready to decide';
+  if (remaining < 3600 * 1000) {
+    const mins = Math.max(1, Math.ceil(remaining / 60000));
+    if (mins < 60) return `ready in ${mins} min`;
+  }
+
+  const endDate = new Date(endsAt);
+  const nowDate = new Date(now);
+  const startOfToday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+  const startOfEndDay = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate()).getTime();
+  const dayDiff = Math.round((startOfEndDay - startOfToday) / 86400000);
+
+  const timeOpts =
+    endDate.getMinutes() === 0
+      ? { hour: 'numeric', hour12: true }
+      : { hour: 'numeric', minute: '2-digit', hour12: true };
+  const timeStr = new Intl.DateTimeFormat('en-GB', timeOpts)
+    .format(endDate)
+    .replace(/\s+([ap]\.?m\.?)$/i, (_, m) => m.replace(/\./g, '').toLowerCase());
+
+  if (dayDiff === 0) return `ready today, ${timeStr}`;
+  if (dayDiff === 1) return `ready tomorrow, ${timeStr}`;
+  if (dayDiff > 1 && dayDiff < 7) {
+    const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(endDate);
+    return `ready ${weekday}, ${timeStr}`;
+  }
+  const dateLabel = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric' }).format(endDate);
+  return `ready ${dateLabel}, ${timeStr}`;
+}
+
+export function formatWaitedDuration(item) {
+  const addedAt = Number(item?.addedAt) || 0;
+  const endsAt = Number(item?.endsAt) || 0;
+  const derivedHrs = addedAt > 0 && endsAt > addedAt ? Math.round((endsAt - addedAt) / 3600000) : 0;
+  const hrs = derivedHrs > 0 ? derivedHrs : Math.round(Number(item?.durationHours) || 0);
+  if (hrs >= 24) {
+    const days = Math.round(hrs / 24);
+    return `${days} day${days === 1 ? '' : 's'}`;
+  }
+  return `${Math.max(1, hrs)}h`;
+}
+
 export function normalizeSafeUrl(raw) {
   const trimmed = (raw || '').trim();
   if (!trimmed) return '';

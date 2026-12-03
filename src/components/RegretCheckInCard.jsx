@@ -5,56 +5,55 @@ export function RegretCheckInCard({ items, currency, onOpenCheckIn, onRate }) {
   if (!items || items.length === 0) return null;
 
   return (
-    <div className="bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 rounded-3xl p-4 sm:p-5 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Icon name="clock" className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-          <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-950 dark:text-amber-200">
-              30-Day Accountability Check-In ({items.length})
-            </h3>
-            <p className="text-[11px] text-amber-900/80 dark:text-amber-200/70">
-              Time to account for how {items.length === 1 ? 'this purchase is' : 'these purchases are'} actually going.
-              Honest check-ins sharpen future checks.
-            </p>
-          </div>
+    <div className="bg-surface border border-line rounded-[20px] p-4 sm:p-5 space-y-3">
+      <div className="flex items-start gap-2.5">
+        <span className="mt-0.5 inline-flex items-center justify-center w-7 h-7 rounded-full bg-apricot text-apricot-ink shrink-0">
+          <Icon name="clock" className="w-4 h-4" />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-[15px] font-bold text-ink leading-snug">
+            30-day check-in ({items.length})
+          </h3>
+          <p className="text-[14px] text-soft leading-snug mt-0.5">
+            How {items.length === 1 ? 'is this purchase' : 'are these purchases'} holding up? Honest check-ins sharpen future checks.
+          </p>
         </div>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         {items.slice(0, 3).map((entry) => {
           const daysAgo = Math.max(1, Math.floor((Date.now() - (entry.resolvedAt || 0)) / 86400000));
           return (
             <div
               key={entry.id}
-              className="bg-white dark:bg-zinc-900 border border-amber-200/80 dark:border-amber-900/60 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+              className="bg-ground/55 border border-line rounded-[16px] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
             >
               <div className="min-w-0">
-                <div className="text-xs font-extrabold text-zinc-900 dark:text-white truncate">{entry.name}</div>
-                <div className="text-[11px] text-stone-600 dark:text-zinc-400">
-                  {formatMoney(entry.price, currency)} • {entry.category} • {daysAgo}d ago
+                <div className="text-[15px] font-bold text-ink truncate">{entry.name}</div>
+                <div className="text-[14px] text-soft">
+                  {formatMoney(entry.price, currency)} · {entry.category} · {daysAgo}d ago
                 </div>
                 {entry.note && (
-                  <div className="text-[11px] text-stone-500 dark:text-zinc-400 italic truncate mt-0.5">
+                  <div className="text-[14px] text-soft italic truncate mt-0.5">
                     Excuse: “{entry.note}”
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 {onOpenCheckIn ? (
                   <button
                     type="button"
                     onClick={() => onOpenCheckIn(entry)}
-                    className="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 hover:opacity-90 text-white dark:text-zinc-900 text-[11px] font-extrabold transition"
+                    className="min-h-[44px] px-4 py-2 rounded-[16px] bg-moss text-moss-ink hover:opacity-95 text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                   >
-                    Account for It →
+                    Account for it
                   </button>
                 ) : (
                   onRate && (
                     <button
                       type="button"
                       onClick={() => onRate(entry.id, 'regret')}
-                      className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border bg-rose-50 text-rose-800"
+                      className="min-h-[44px] px-4 py-2 rounded-[16px] text-[14px] font-bold border border-clay text-clay hover:bg-clay/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
                     >
                       Rate
                     </button>

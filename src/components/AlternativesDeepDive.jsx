@@ -201,19 +201,17 @@ export function AlternativesDeepDive({
     !reachedCap && !isLoading && latestMessage?.role === 'assistant' && Boolean(latestMessage.nudgeBack);
 
   return (
-    <div className="bg-stone-50/90 dark:bg-zinc-800/40 rounded-2xl border border-stone-200/90 dark:border-zinc-700/80 p-4 space-y-3">
+    <div className="bg-surface rounded-[20px] border border-line p-4 space-y-3.5">
       {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <Icon name="message" className="w-4 h-4 text-zinc-700 dark:text-zinc-300 shrink-0" />
-          <div>
-            <div className="text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
-              Deep-Dive Into Alternatives
-            </div>
-            <p className="text-[11px] text-stone-600 dark:text-zinc-400">
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <div className="flex items-start gap-2 min-w-0">
+          <Icon name="message" className="w-5 h-5 text-moss shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <h4 className="text-[15px] font-bold text-ink">Alternatives deep-dive</h4>
+            <p className="text-[14px] text-soft mt-0.5">
               {hasAnyApiKey
                 ? `Tap a prompt or push back with constraints (${activeProviderName}) — or copy to an external AI.`
-                : 'Tap any prompt to copy a de-influencing brief for Claude, ChatGPT, or Gemini.'}
+                : 'Tap any prompt to copy a brief for Claude, ChatGPT, or Gemini.'}
             </p>
           </div>
         </div>
@@ -223,9 +221,9 @@ export function AlternativesDeepDive({
             type="button"
             onClick={() => handleCopyExternal(null)}
             title="Copy a tailored de-influencing alternatives prompt for Claude, ChatGPT, or Gemini"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] font-bold transition"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[16px] bg-surface border border-line-strong hover:border-moss text-ink text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
           >
-            <Icon name="copy" className="w-3 h-3" />
+            <Icon name="copy" className="w-4 h-4" />
             <span>Copy for External AI</span>
           </button>
           {messages.length > 0 && (
@@ -233,12 +231,13 @@ export function AlternativesDeepDive({
               type="button"
               onClick={() => setIsExpanded(!isExpanded)}
               aria-expanded={isExpanded}
-              className="p-1.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition"
+              aria-label={isExpanded ? 'Collapse chat' : 'Expand chat'}
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-[16px] border border-line-strong text-soft hover:text-ink hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
               title={isExpanded ? 'Collapse chat' : 'Expand chat'}
             >
               <Icon
                 name="chevronDown"
-                className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
               />
             </button>
           )}
@@ -246,16 +245,15 @@ export function AlternativesDeepDive({
       </div>
 
       {/* Quick-Prompt Chips */}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {quickPrompts.map((chip) => (
           <button
             key={chip.id}
             type="button"
             disabled={hasAnyApiKey && (isLoading || reachedCap)}
             onClick={() => handleChipClick(chip)}
-            className="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-45 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 transition text-left"
+            className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-ground/45 hover:border-moss disabled:opacity-45 border border-line-strong text-[14px] font-semibold text-ink transition text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
           >
-            {hasAnyApiKey ? '→ ' : '📋 '}
             {chip.label}
           </button>
         ))}
@@ -265,7 +263,7 @@ export function AlternativesDeepDive({
             type="button"
             disabled={isLoading}
             onClick={handleOpenConstraintInput}
-            className="px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 disabled:opacity-45 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300 transition"
+            className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface hover:border-moss disabled:opacity-45 border border-line-strong text-[14px] font-bold text-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
           >
             + Add constraint / push back
           </button>
@@ -275,7 +273,7 @@ export function AlternativesDeepDive({
           <button
             type="button"
             onClick={() => setShowExternalPreview(!showExternalPreview)}
-            className="px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300 transition"
+            className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface hover:border-moss border border-line-strong text-[14px] font-bold text-soft hover:text-ink transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
           >
             {showExternalPreview ? 'Hide prompt preview' : 'Preview prompt'}
           </button>
@@ -284,27 +282,27 @@ export function AlternativesDeepDive({
 
       {/* External AI Prompt Preview (available offline or as clipboard-copy fallback) */}
       {showExternalPreview && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-stone-600 dark:text-zinc-400">
-            <span>External AI Prompt Preview</span>
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between gap-2 text-[14px] font-bold text-soft">
+            <span>External AI prompt preview</span>
             <button
               type="button"
               onClick={() => setShowExternalPreview(false)}
-              className="underline hover:text-zinc-900 dark:hover:text-white"
+              className="min-h-[44px] px-2 underline text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg"
             >
               Hide
             </button>
           </div>
-          <pre className="p-3 rounded-xl bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-[11px] font-mono text-stone-700 dark:text-zinc-300 whitespace-pre-wrap max-h-52 overflow-y-auto leading-relaxed">
+          <pre className="p-3.5 rounded-[16px] bg-ground/60 border border-line text-[13px] font-mono text-ink whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed">
             {externalPromptText}
           </pre>
           {!hasAnyApiKey && onOpenSettings && (
             <button
               type="button"
               onClick={onOpenSettings}
-              className="text-[11px] font-bold underline text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+              className="min-h-[44px] inline-flex items-center text-[14px] font-bold underline text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg"
             >
-              Add a Claude or Gemini key in Settings to chat right inside Hold On.
+              Add a Claude or Gemini key in Settings to chat inside Hold On.
             </button>
           )}
         </div>
@@ -312,17 +310,17 @@ export function AlternativesDeepDive({
 
       {/* Expandable In-App Alternatives Chat */}
       {hasAnyApiKey && isExpanded && (
-        <div className="space-y-2.5 pt-1 border-t border-stone-200/80 dark:border-zinc-700/80">
+        <div className="space-y-3 pt-2 border-t border-line">
           {messages.length > 0 && (
-            <div className="bg-white dark:bg-zinc-900/90 border border-stone-200/80 dark:border-zinc-800 rounded-2xl p-3 space-y-2.5 max-h-72 overflow-y-auto">
+            <div className="bg-ground/45 border border-line rounded-[16px] p-3.5 space-y-3 max-h-80 overflow-y-auto">
               {messages.map((msg, idx) => (
-                <div key={idx} className="space-y-1.5">
+                <div key={idx} className="space-y-2">
                   <div className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                     <div
-                      className={`max-w-[90%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed whitespace-pre-line ${
+                      className={`max-w-[90%] px-3.5 py-2.5 rounded-[16px] text-[14px] leading-relaxed whitespace-pre-line ${
                         msg.role === 'user'
-                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-medium'
-                          : 'bg-stone-50 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 text-stone-800 dark:text-zinc-200'
+                          ? 'bg-moss text-moss-ink font-semibold'
+                          : 'bg-surface border border-line text-ink'
                       }`}
                     >
                       {msg.content}
@@ -330,10 +328,13 @@ export function AlternativesDeepDive({
                   </div>
 
                   {msg.role === 'assistant' && msg.actionableStep && (
-                    <div className="ml-1 inline-flex items-start gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-900 text-[11px] text-emerald-900 dark:text-emerald-200">
-                      <Icon name="wrench" className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    <div
+                      style={{ backgroundColor: 'color-mix(in srgb, var(--leaf) 14%, var(--surface))' }}
+                      className="inline-flex items-start gap-2 px-3.5 py-2 rounded-[14px] border border-leaf/50 text-[14px] text-ink"
+                    >
+                      <Icon name="wrench" className="w-4 h-4 text-moss shrink-0 mt-0.5" />
                       <span>
-                        <strong>Try first:</strong> {msg.actionableStep}
+                        <strong className="text-moss">Try first:</strong> {msg.actionableStep}
                       </span>
                     </div>
                   )}
@@ -341,7 +342,7 @@ export function AlternativesDeepDive({
                   {msg.role === 'assistant' &&
                     Array.isArray(msg.suggestedOwnedItems) &&
                     msg.suggestedOwnedItems.length > 0 && (
-                      <div className="ml-1 flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {msg.suggestedOwnedItems.map((name) => {
                           const alreadyOwned = ownedLowerSet.has(name.toLowerCase());
                           return (
@@ -350,13 +351,13 @@ export function AlternativesDeepDive({
                               type="button"
                               disabled={alreadyOwned}
                               onClick={() => onAddOwnedItem?.(name, snapshot.category)}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              className={`min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-[14px] text-[14px] font-bold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                                 alreadyOwned
-                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300'
-                                  : 'bg-white dark:bg-zinc-900 border-stone-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800'
+                                  ? 'bg-surface border-leaf text-moss cursor-default'
+                                  : 'bg-surface border-line-strong text-ink hover:border-moss'
                               }`}
                             >
-                              <Icon name={alreadyOwned ? 'check' : 'plus'} className="w-3 h-3" />
+                              <Icon name={alreadyOwned ? 'check' : 'plus'} className="w-4 h-4" />
                               <span>{alreadyOwned ? `In Owned: ${name}` : `Add "${name}" to Owned`}</span>
                             </button>
                           );
@@ -367,13 +368,13 @@ export function AlternativesDeepDive({
               ))}
 
               {isLoading && (
-                <div className="flex items-center justify-between gap-2 px-1 text-xs text-stone-500 dark:text-zinc-400">
+                <div className="flex items-center justify-between gap-2 px-1 text-[14px] text-soft">
                   <span className="italic">Finding practical alternatives…</span>
                   {onCancel && (
                     <button
                       type="button"
                       onClick={onCancel}
-                      className="text-[11px] font-bold underline hover:text-zinc-900 dark:hover:text-white"
+                      className="min-h-[44px] px-2 font-bold underline text-moss"
                     >
                       Cancel
                     </button>
@@ -385,27 +386,27 @@ export function AlternativesDeepDive({
           )}
 
           {showNudgeBack && (
-            <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 px-3 py-2 text-[11px] text-amber-950 dark:text-amber-200">
-              Looks like you have a solid test or answer—ready to <strong>Let it pass</strong> or <strong>Wait</strong> below?
+            <div className="rounded-[16px] bg-ground/60 border border-line px-3.5 py-2.5 text-[14px] text-ink">
+              Looks like you have a solid test or answer — ready to <strong>Let it pass</strong> or <strong>Wait</strong>?
             </div>
           )}
 
           {error && (
-            <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-              <span>{error}</span>
-              <div className="flex items-center gap-2.5 shrink-0">
+            <div className="text-[14px] text-clay bg-surface border border-clay rounded-[16px] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold">{error}</span>
+              <div className="flex items-center gap-3 shrink-0">
                 <button
                   type="button"
                   disabled={isLoading}
                   onClick={() => onSendMessage?.('', { isRetry: true })}
-                  className="font-extrabold underline"
+                  className="min-h-[44px] px-2 font-extrabold underline text-clay"
                 >
                   Retry
                 </button>
                 <button
                   type="button"
                   onClick={() => handleCopyExternal(null)}
-                  className="font-bold underline"
+                  className="min-h-[44px] px-2 font-bold underline text-ink"
                 >
                   Copy for External AI
                 </button>
@@ -414,17 +415,16 @@ export function AlternativesDeepDive({
           )}
 
           {reachedCap ? (
-            <div className="rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 px-3 py-2.5 text-[11px] text-amber-950 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-[16px] bg-ground/60 border border-line px-3.5 py-3 text-[14px] text-ink flex flex-wrap items-center justify-between gap-2">
               <span>
-                <strong>5-turn de-influencing cap reached</strong> so this doesn’t turn into a shopping rabbit hole.
-                Ready to Let it pass or Wait?
+                <strong>5-turn cap reached</strong> so this doesn’t turn into a shopping rabbit hole. Ready to Let it pass or Wait?
               </span>
               <button
                 type="button"
                 onClick={() => handleCopyExternal(null)}
-                className="font-extrabold underline shrink-0"
+                className="min-h-[44px] px-2 font-extrabold underline text-moss shrink-0"
               >
-                Continue in External AI →
+                Continue in External AI
               </button>
             </div>
           ) : (
@@ -436,23 +436,21 @@ export function AlternativesDeepDive({
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   disabled={isLoading}
-                  placeholder="Push back or add constraints (e.g., tiny kitchen, need it for travel, I own X)..."
-                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                  placeholder="Push back or add constraints..."
+                  className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                 />
                 <button
                   type="submit"
                   disabled={!draft.trim() || isLoading}
-                  className="px-3.5 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 hover:opacity-90 disabled:opacity-40 text-white dark:text-zinc-900 text-xs font-bold transition flex items-center gap-1 shrink-0"
+                  className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-moss text-moss-ink hover:opacity-95 disabled:opacity-40 text-[14px] font-bold transition flex items-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                 >
-                  <Icon name="send" className="w-3.5 h-3.5" />
+                  <Icon name="send" className="w-4 h-4" />
                   <span>Ask</span>
                 </button>
               </div>
               {completedTurns >= 2 && (
-                <div className="flex items-center justify-between text-[10px] text-stone-500 dark:text-zinc-400 px-1">
-                  <span>
-                    Turn {completedTurns} of {MAX_ALTERNATIVES_CHAT_TURNS} (kept focused to prevent shopping rabbit holes)
-                  </span>
+                <div className="text-[13px] text-soft px-1">
+                  Turn {completedTurns} of {MAX_ALTERNATIVES_CHAT_TURNS} (kept focused to prevent shopping rabbit holes)
                 </div>
               )}
             </form>
