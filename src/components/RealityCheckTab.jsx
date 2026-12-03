@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AI_PROVIDERS, CATEGORIES, QUICK_ADD_PACKS, TRIGGERS } from '../data/catalog.js';
 import { downloadThirtyDayCheckInIcs, formatHours, formatMoney } from '../utils/format.js';
 import { hasAnyProfileData } from '../utils/profileImport.js';
@@ -6,11 +6,19 @@ import { Icon } from './Icon.jsx';
 import { RegretCheckInCard } from './RegretCheckInCard.jsx';
 import { AlternativesDeepDive } from './AlternativesDeepDive.jsx';
 
+const TRIGGER_CARD_META = {
+  boredom: { icon: 'smartphone', desc: 'Bored, phone in hand' },
+  stress: { icon: 'pulse', desc: 'Want to feel better' },
+  fomo: { icon: 'tag', desc: 'Discount or someone I follow has it' },
+  aesthetic: { icon: 'star', desc: 'I want the vibe' },
+  problem: { icon: 'wrench', desc: "Something's broken or missing" }
+};
+
 const VERDICT_TIER_STYLES = {
   skip: {
     label: 'Let it pass',
     badgeClass: 'bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800',
-    icon: 'flame'
+    icon: 'drop'
   },
   pause: {
     label: 'Wait first',
@@ -81,10 +89,16 @@ export function RealityCheckTab({
   onOpenSettings,
   showToast
 }) {
-  const [showExtraFields, setShowExtraFields] = useState(false);
   const [quickOwnedDraft, setQuickOwnedDraft] = useState('');
   const [addedOwnedNames, setAddedOwnedNames] = useState([]);
   const [wagePromptDraft, setWagePromptDraft] = useState(String(hourlyWage));
+  const [editingInlineWage, setEditingInlineWage] = useState(false);
+  const [step1Error, setStep1Error] = useState('');
+
+  const step = form.checkStep || 1;
+  const setStep = form.setCheckStep || (() => {});
+  const stepHeadingRef = useRef(null);
+  const hasMountedStepRef = useRef(false);
 
   useEffect(() => {
     setQuickOwnedDraft('');
@@ -94,6 +108,14 @@ export function RealityCheckTab({
   useEffect(() => {
     setWagePromptDraft(String(hourlyWage));
   }, [hourlyWage]);
+
+  useEffect(() => {
+    if (!hasMountedStepRef.current) {
+      hasMountedStepRef.current = true;
+      return;
+    }
+    stepHeadingRef.current?.focus();
+  }, [step]);
 
   const numericPrice = Math.max(0, parseFloat(form.itemPrice) || 0);
   const hoursWorked = numericPrice / hourlyWage;
@@ -140,6 +162,20 @@ export function RealityCheckTab({
     const valid = Number.isFinite(parsed) && parsed >= 1 ? parsed : 20;
     setWagePromptDraft(String(valid));
     onConfirmHourlyWage?.(valid, { skipped: false });
+    setEditingInlineWage(false);
+  };
+
+  const handleAdvanceToStep2 = () => {
+    if (!form.itemName.trim()) {
+      setStep1Error('Tell us what caught your eye first.');
+      return;
+    }
+    if (numericPrice <= 0) {
+      setStep1Error('Enter a price above 0.');
+      return;
+    }
+    setStep1Error('');
+    setStep(2);
   };
 
   const verdictStarterChips = (() => {
@@ -155,7 +191,7 @@ export function RealityCheckTab({
   })();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* 30-Day Regret Check-In Banner (if any bought items are 30+ days old and unrated) */}
       <RegretCheckInCard
         items={pendingRegretCheckIns}
@@ -165,13 +201,13 @@ export function RealityCheckTab({
 
       {/* Post-Purchase 30-Day Accountability Strip */}
       {recentPurchaseBanner && (
-        <div className="bg-stone-100/95 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs space-y-0.5 min-w-0">
-            <div className="font-extrabold text-zinc-900 dark:text-white">
+        <div className="bg-surface border border-line rounded-[20px] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[14px] space-y-0.5 min-w-0">
+            <div className="font-bold text-ink">
               Logged “{recentPurchaseBanner.name}” — 30-day check-in scheduled
             </div>
-            <p className="text-stone-600 dark:text-zinc-400">
-              Hold On. will ask how it’s actually going in 30 days. Want a calendar nudge or to add it to Owned?
+            <p className="text-soft">
+              Hold on. will ask how it’s actually going in 30 days. Want a calendar nudge or to add it to Owned?
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -181,16 +217,16 @@ export function RealityCheckTab({
                 downloadThirtyDayCheckInIcs(recentPurchaseBanner, state.settings.currency);
                 onDownloadThirtyDayReminder?.();
               }}
-              className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold flex items-center gap-1.5 hover:opacity-90 transition"
+              className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface border border-line text-ink text-[14px] font-bold flex items-center gap-1.5 hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
             >
-              <Icon name="calendar" className="w-3.5 h-3.5" />
+              <Icon name="calendar" className="w-4 h-4" />
               <span>Day-30 Reminder (.ics)</span>
             </button>
             {!state.inventory.some((i) => i.name.toLowerCase() === recentPurchaseBanner.name.toLowerCase()) && (
               <button
                 type="button"
                 onClick={() => onAddInventoryItem(recentPurchaseBanner.name, recentPurchaseBanner.category)}
-                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-moss text-moss-ink text-[14px] font-bold hover:opacity-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
               >
                 + Add to Owned
               </button>
@@ -199,7 +235,7 @@ export function RealityCheckTab({
               type="button"
               aria-label="Dismiss post-purchase strip"
               onClick={onDismissRecentPurchase}
-              className="p-1.5 rounded-lg text-stone-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-soft hover:text-ink transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
             >
               <Icon name="x" className="w-4 h-4" />
             </button>
@@ -209,27 +245,27 @@ export function RealityCheckTab({
 
       {/* Up-front Hourly Wage Question (shown until confirmed or skipped) */}
       {!state.settings.hourlyWageConfirmed && (
-        <div className="bg-stone-100/95 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 rounded-3xl p-4 space-y-3">
+        <div className="bg-surface border border-line rounded-[20px] p-4 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="text-xs text-zinc-900 dark:text-zinc-100 space-y-0.5">
-              <label htmlFor="onboarding-hourly-wage" className="block font-extrabold">
+            <div className="text-[14px] text-ink space-y-0.5">
+              <label htmlFor="onboarding-hourly-wage" className="block font-bold">
                 What do you earn per hour, after tax?
               </label>
-              <p className="text-stone-600 dark:text-zinc-400">
+              <p className="text-soft">
                 Used to turn every price into hours of your working life.
               </p>
             </div>
             <button
               type="button"
               onClick={onOpenPatterns}
-              className="text-xs font-bold text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white underline shrink-0"
+              className="min-h-[44px] inline-flex items-center text-[14px] font-bold text-moss underline underline-offset-2 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg px-1"
             >
               Set my Patterns
             </button>
           </div>
           <form onSubmit={handleSaveWagePrompt} className="flex flex-wrap items-center gap-2">
             <div className="relative flex items-center">
-              <span className="absolute left-3 text-xs font-bold text-stone-500 dark:text-zinc-400">
+              <span className="absolute left-3.5 text-[15px] font-bold text-soft">
                 {state.settings.currency}
               </span>
               <input
@@ -241,19 +277,19 @@ export function RealityCheckTab({
                 value={wagePromptDraft}
                 onChange={(e) => setWagePromptDraft(e.target.value)}
                 aria-label="Hourly wage after tax"
-                className="w-28 pl-7 pr-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                className="w-28 min-h-[44px] pl-8 pr-3 py-2 rounded-[16px] bg-ground/40 border border-line text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
             </div>
             <button
               type="submit"
-              className="px-3.5 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 transition"
+              className="min-h-[44px] px-4 py-2 rounded-[16px] bg-moss text-moss-ink text-[14px] font-bold hover:opacity-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             >
               Save
             </button>
             <button
               type="button"
               onClick={() => onConfirmHourlyWage?.(hourlyWage, { skipped: true })}
-              className="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 border border-stone-200 dark:border-zinc-700 text-xs font-semibold hover:bg-stone-50 dark:hover:bg-zinc-700 transition"
+              className="min-h-[44px] px-4 py-2 rounded-[16px] bg-surface text-soft border border-line text-[14px] font-semibold hover:text-ink hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
             >
               Skip for now
             </button>
@@ -261,224 +297,427 @@ export function RealityCheckTab({
         </div>
       )}
 
-      <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200/90 dark:border-zinc-800 shadow-sm p-5 sm:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold uppercase tracking-wider">
-                <Icon name="flame" className="w-3.5 h-3.5" />
-                Check
-              </span>
-              {hasProfile && (
-                <button
-                  type="button"
-                  onClick={onOpenPatterns}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 text-[11px] font-bold hover:bg-stone-200 dark:hover:bg-zinc-700 transition"
-                >
-                  <Icon name="compass" className="w-3 h-3" />
-                  <span>Patterns Active</span>
-                </button>
-              )}
-              {skipStreak >= 2 && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold">
-                  🔥 {skipStreak} skipped in a row
-                </span>
-              )}
-            </div>
-            <h2 className="text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-              What are you tempted to buy?
-            </h2>
-          </div>
-
-          {/* Clickable Live Life-Energy Pill */}
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            title="Click to edit your hourly wage, monthly budget, or savings goal in Settings"
-            className="bg-stone-100 dark:bg-zinc-800/80 hover:bg-stone-200/80 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 rounded-2xl px-3.5 py-2 text-right transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
-          >
-            <div className="text-[10px] font-bold uppercase tracking-wider text-stone-600 dark:text-zinc-400">
-              Life-Energy Cost
-            </div>
-            <div className="text-base font-extrabold text-zinc-900 dark:text-white">
-              {numericPrice > 0 ? formatHours(hoursWorked) : '0 hrs'}
-            </div>
-            <div className="text-[10px] text-stone-600 dark:text-zinc-400">
-              at {state.settings.currency}
-              {hourlyWage}/hr • Edit
-            </div>
-            {costPerUse > 0 && (
-              <div className="text-[10px] font-bold text-rose-700 dark:text-rose-300 mt-0.5">
-                {formatMoney(costPerUse, state.settings.currency)} / use
-              </div>
-            )}
-            {goalImpactPct > 0 && (
-              <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
-                {goalImpactPct.toFixed(1)}% of {goalName}
-              </div>
-            )}
-            {monthlyBudget > 0 && (
-              <div
-                className={`text-[10px] font-bold mt-0.5 ${
-                  budgetAfter < 0
-                    ? 'text-rose-700 dark:text-rose-400'
-                    : 'text-stone-700 dark:text-zinc-300'
-                }`}
-              >
-                {budgetAfter < 0
-                  ? `Over budget by ${formatMoney(Math.abs(budgetAfter), state.settings.currency)}`
-                  : `Leaves ${formatMoney(budgetAfter, state.settings.currency)} this mo`}
-              </div>
-            )}
-          </button>
-        </div>
-
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div className="sm:col-span-2">
-              <label
-                htmlFor="check-item-name"
-                className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5"
-              >
-                Item Name
-              </label>
-              <input
-                id="check-item-name"
-                type="text"
-                value={form.itemName}
-                onChange={(e) => form.setItemName(e.target.value)}
-                placeholder={`e.g., ${state.settings.currency}60 electric mug warmer, 3rd pair of beige loafers...`}
-                className="w-full px-4 py-3 rounded-2xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-sm font-medium text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300 focus:bg-white dark:focus:bg-zinc-800 transition"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="check-item-price"
-                className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5"
-              >
-                Price ({state.settings.currency})
-              </label>
-              <input
-                id="check-item-price"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
-                value={form.itemPrice}
-                onChange={(e) => form.setItemPrice(e.target.value)}
-                placeholder="45.00"
-                className="w-full px-4 py-3 rounded-2xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300 focus:bg-white dark:focus:bg-zinc-800 transition"
-              />
-            </div>
-          </div>
-
-          {/* Category Pills */}
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <span className="text-xs font-bold text-stone-700 dark:text-zinc-300">Category</span>
-              {form.isCategorySuggested && (
-                <span className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
-                  suggested
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => form.setItemCategory(cat)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
-                    form.itemCategory === cat
-                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                      : 'bg-stone-50 dark:bg-zinc-800/60 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-            {form.formErrors?.category && (
-              <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1.5">
-                {form.formErrors.category}
-              </p>
-            )}
-          </div>
-
-          {/* Trigger Check-in */}
-          <div>
-            <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">
-              Be honest — what triggered this urge?
-            </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {TRIGGERS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => form.setItemTrigger(t.id)}
-                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
-                    form.itemTrigger === t.id
-                      ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200 border-rose-300 dark:border-rose-700 ring-1 ring-rose-300 dark:ring-rose-700'
-                      : 'bg-stone-50 dark:bg-zinc-800/60 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  <span className="text-base">{t.emoji}</span>
-                  <span className="leading-tight">{t.label}</span>
-                </button>
-              ))}
-            </div>
-            {form.formErrors?.trigger && (
-              <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1.5">
-                {form.formErrors.trigger}
-              </p>
-            )}
-          </div>
-
-          {/* Optional Justification */}
-          <div>
-            <label
-              htmlFor="check-item-note"
-              className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5"
+      {/* Calm Status Pills: Patterns active & Skip streak */}
+      {(hasProfile || skipStreak >= 2) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {hasProfile && (
+            <button
+              type="button"
+              onClick={onOpenPatterns}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface border border-line text-moss text-[14px] font-bold hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
             >
-              Your excuse (optional)
-            </label>
-            <input
-              id="check-item-note"
-              type="text"
-              value={form.itemNote}
-              onChange={(e) => form.setItemNote(e.target.value)}
-              placeholder="e.g., It's 20% off until midnight and looks great on TikTok..."
-              className="w-full px-4 py-2.5 rounded-2xl bg-stone-50 dark:bg-zinc-800/70 border border-stone-200 dark:border-zinc-700 text-xs font-medium text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300 focus:bg-white dark:focus:bg-zinc-800 transition"
-            />
-          </div>
+              <Icon name="compass" className="w-4 h-4" />
+              <span>Patterns active</span>
+            </button>
+          )}
+          {skipStreak >= 2 && (
+            <span
+              style={{ backgroundColor: 'color-mix(in srgb, var(--leaf) 18%, var(--surface))' }}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-leaf text-moss text-[14px] font-bold"
+            >
+              <Icon name="sprout" className="w-4 h-4" />
+              <span>{skipStreak} passed in a row</span>
+            </span>
+          )}
+        </div>
+      )}
 
-          {/* Collapsible Extra Details: Product URL + Cost-Per-Use */}
+      {/* Analysing State */}
+      {isAnalyzing ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="bg-surface border border-line rounded-[20px] p-6 sm:p-8 text-center space-y-5 animate-fadeIn"
+        >
+          <div className="relative mx-auto w-40 h-40 grid place-items-center">
+            <svg viewBox="0 0 200 200" className="absolute inset-0 w-full h-full" aria-hidden="true">
+              <circle
+                className="animate-breathe"
+                cx="100"
+                cy="100"
+                r="92"
+                fill="color-mix(in srgb, var(--leaf) 18%, transparent)"
+              />
+              <circle cx="100" cy="100" r="64" fill="var(--surface)" stroke="var(--line)" strokeWidth="1.5" />
+            </svg>
+            <Icon name="drop" className="relative w-8 h-8 text-moss" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="font-display text-[28px] text-ink">Thinking it through…</h2>
+            <p className="text-[15px] text-soft">
+              Taking a quiet moment to weigh {form.itemName || 'this one'} against what you value.
+            </p>
+          </div>
           <div>
             <button
               type="button"
-              onClick={() => setShowExtraFields(!showExtraFields)}
-              className="inline-flex items-center gap-1 text-xs font-bold text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition"
+              onClick={onCancelAnalysis}
+              className="min-h-[44px] px-5 py-2.5 rounded-[16px] border border-line bg-surface text-ink hover:border-moss text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
             >
-              <Icon
-                name="chevronDown"
-                className={`w-3.5 h-3.5 transition-transform ${showExtraFields ? 'rotate-180' : ''}`}
-              />
-              <span>
-                {showExtraFields
-                  ? 'Hide product link & cost-per-use'
-                  : 'Add product link or cost-per-use estimate (optional)'}
-              </span>
+              Cancel
             </button>
+          </div>
+        </div>
+      ) : (
+        /* 3-Step Check Flow */
+        <form onSubmit={onSubmit} className="space-y-5">
+          {/* Step Progress & Back Bar */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2" aria-label={`Step ${step} of 3`}>
+              {[1, 2, 3].map((n) => (
+                <span
+                  key={n}
+                  aria-hidden="true"
+                  className={`h-1.5 w-6 rounded-full transition-colors ${
+                    n <= step ? 'bg-moss' : 'bg-line'
+                  }`}
+                />
+              ))}
+              <span className="text-[14px] font-semibold text-soft ml-1">{step} of 3</span>
+            </div>
 
-            {showExtraFields && (
-              <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-stone-50 dark:bg-zinc-800/50 border border-stone-200 dark:border-zinc-700">
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="check-item-url"
-                    className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
+            {step > 1 && (
+              <button
+                type="button"
+                onClick={() => setStep(step - 1)}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 -mr-2 rounded-[16px] text-[14px] font-bold text-soft hover:text-ink transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+              >
+                <Icon name="arrowLeft" className="w-4 h-4" />
+                <span>Back</span>
+              </button>
+            )}
+          </div>
+
+          {/* STEP 1: What's caught your eye? + Breathing Ring */}
+          {step === 1 && (
+            <div className="space-y-4 animate-fadeIn">
+              <h2
+                ref={stepHeadingRef}
+                tabIndex={-1}
+                className="font-display text-[30px] sm:text-[36px] text-ink outline-none"
+              >
+                What’s caught your eye?
+              </h2>
+
+              <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-2.5">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="check-item-name" className="text-[14px] font-bold text-soft">
+                    Item
+                  </label>
+                  <input
+                    id="check-item-name"
+                    type="text"
+                    value={form.itemName}
+                    onChange={(e) => {
+                      form.setItemName(e.target.value);
+                      if (step1Error) setStep1Error('');
+                    }}
+                    placeholder="Electric mug warmer"
+                    className="w-full min-h-[52px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line text-[16px] sm:text-[18px] font-semibold text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="check-item-price" className="text-[14px] font-bold text-soft">
+                    Price ({state.settings.currency})
+                  </label>
+                  <input
+                    id="check-item-price"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    value={form.itemPrice}
+                    onChange={(e) => {
+                      form.setItemPrice(e.target.value);
+                      if (step1Error) setStep1Error('');
+                    }}
+                    placeholder="45"
+                    className="w-full min-h-[52px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line text-[16px] sm:text-[18px] font-bold text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
+                  />
+                </div>
+              </div>
+
+              {step1Error && (
+                <p role="alert" className="text-[14px] font-semibold text-clay">
+                  {step1Error}
+                </p>
+              )}
+
+              {/* Breathing Ring with Live Life-Hours */}
+              <div className="flex flex-col items-center">
+                <div className="relative w-full max-w-[300px] h-[230px] grid place-items-center">
+                  <svg
+                    viewBox="0 0 300 240"
+                    className="absolute inset-0 w-full h-full pointer-events-none"
+                    aria-hidden="true"
                   >
-                    Product URL (saved if you wait on it)
+                    <circle
+                      className="animate-breathe"
+                      cx="150"
+                      cy="120"
+                      r="112"
+                      fill="color-mix(in srgb, var(--leaf) 18%, transparent)"
+                    />
+                    <circle
+                      cx="150"
+                      cy="120"
+                      r="86"
+                      fill="var(--surface)"
+                      stroke="var(--line)"
+                      strokeWidth="1.5"
+                    />
+                  </svg>
+                  <div className="relative text-center px-4">
+                    <div className="font-display text-[42px] sm:text-[48px] leading-none text-ink tracking-tight">
+                      {numericPrice > 0 ? formatHours(hoursWorked) : '0 hrs'}
+                    </div>
+                    <div className="text-[14px] text-soft mt-1.5">of your working life</div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingInlineWage((prev) => !prev)}
+                      className="min-h-[44px] inline-flex items-center justify-center px-2 text-[14px] font-bold text-moss underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg"
+                    >
+                      at {state.settings.currency}
+                      {hourlyWage}/hr · change
+                    </button>
+                  </div>
+                </div>
+
+                {/* Inline Hourly Wage Quick Edit */}
+                {editingInlineWage && (
+                  <div className="w-full max-w-sm bg-surface border border-line rounded-[16px] p-3.5 mt-1 space-y-2.5 animate-fadeIn">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="inline-hourly-wage" className="text-[14px] font-bold text-ink">
+                        Hourly wage ({state.settings.currency}/hr)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={onOpenSettings}
+                        className="min-h-[44px] inline-flex items-center text-[13px] font-bold text-moss underline px-1"
+                      >
+                        All settings
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="inline-hourly-wage"
+                        type="number"
+                        inputMode="decimal"
+                        min="1"
+                        step="any"
+                        value={wagePromptDraft}
+                        onChange={(e) => setWagePromptDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveWagePrompt(e);
+                          }
+                        }}
+                        className="flex-1 min-h-[44px] px-3.5 py-2 rounded-[14px] bg-ground/40 border border-line text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveWagePrompt}
+                        className="min-h-[44px] px-4 py-2 rounded-[14px] bg-moss text-moss-ink text-[14px] font-bold hover:opacity-95 transition"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingInlineWage(false)}
+                        className="min-h-[44px] px-3 py-2 rounded-[14px] border border-line text-soft text-[14px] font-semibold hover:text-ink transition"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Secondary Live Metrics (Cost-per-use, Goal %, Monthly Budget) */}
+                {(costPerUse > 0 || goalImpactPct > 0 || monthlyBudget > 0) && (
+                  <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[14px] mt-1 text-center">
+                    {costPerUse > 0 && (
+                      <span className="font-semibold text-soft">
+                        {formatMoney(costPerUse, state.settings.currency)} / use
+                      </span>
+                    )}
+                    {goalImpactPct > 0 && (
+                      <span className="font-bold text-moss">
+                        {goalImpactPct.toFixed(1)}% of {goalName}
+                      </span>
+                    )}
+                    {monthlyBudget > 0 && (
+                      <span className={`font-bold ${budgetAfter < 0 ? 'text-clay' : 'text-soft'}`}>
+                        {budgetAfter < 0
+                          ? `Over budget by ${formatMoney(Math.abs(budgetAfter), state.settings.currency)}`
+                          : `Leaves ${formatMoney(budgetAfter, state.settings.currency)} this month`}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Step 1 Actions */}
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleAdvanceToStep2}
+                  className="w-full min-h-[56px] px-6 py-3.5 rounded-[16px] bg-moss text-moss-ink font-extrabold text-[17px] hover:opacity-95 active:scale-[0.99] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
+                >
+                  Next: why now?
+                </button>
+                <button
+                  type="button"
+                  onClick={onQuickPause}
+                  className="w-full min-h-[44px] px-4 py-2 text-[15px] font-bold text-soft hover:text-ink underline underline-offset-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-xl"
+                >
+                  Quick 3-day wait
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 2: Why now, honestly? + Category */}
+          {step === 2 && (
+            <div className="space-y-5 animate-fadeIn">
+              <h2
+                ref={stepHeadingRef}
+                tabIndex={-1}
+                className="font-display text-[30px] sm:text-[36px] text-ink outline-none"
+              >
+                Why now, honestly?
+              </h2>
+
+              <div className="space-y-2.5" role="group" aria-label="What triggered this urge">
+                {TRIGGERS.map((t) => {
+                  const meta = TRIGGER_CARD_META[t.id] || { icon: 'drop', desc: '' };
+                  const isSelected = form.itemTrigger === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => form.setItemTrigger(t.id)}
+                      style={
+                        isSelected
+                          ? { backgroundColor: 'color-mix(in srgb, var(--moss) 12%, var(--surface))' }
+                          : undefined
+                      }
+                      className={`w-full min-h-[60px] flex items-center gap-3.5 px-4 py-3.5 rounded-[16px] border-[1.5px] text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-ground ${
+                        isSelected
+                          ? 'border-moss text-ink'
+                          : 'bg-surface border-line text-ink hover:border-moss/60'
+                      }`}
+                    >
+                      <Icon name={meta.icon} className="w-6 h-6 text-moss shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block text-[16px] font-bold leading-snug text-ink">{t.label}</span>
+                        {meta.desc && (
+                          <span className="block text-[14px] text-soft leading-snug">{meta.desc}</span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {form.formErrors?.trigger && (
+                <p role="alert" className="text-[14px] font-semibold text-clay">
+                  {form.formErrors.trigger}
+                </p>
+              )}
+
+              {/* Category Chips */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[14px] font-bold text-soft">Category</span>
+                  {form.isCategorySuggested && (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-apricot text-apricot-ink text-[13px] font-bold">
+                      suggested
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {CATEGORIES.map((cat) => {
+                    const isSelected = form.itemCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => form.setItemCategory(cat)}
+                        className={`min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-bold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
+                          isSelected
+                            ? 'bg-moss text-moss-ink border-moss'
+                            : 'bg-surface text-ink border-line hover:border-moss'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+                {form.formErrors?.category && (
+                  <p role="alert" className="text-[14px] font-semibold text-clay">
+                    {form.formErrors.category}
+                  </p>
+                )}
+              </div>
+
+              {/* Step 2 Actions */}
+              <div className="space-y-2 pt-1">
+                <button
+                  type="submit"
+                  disabled={isAnalyzing}
+                  className="w-full min-h-[56px] px-6 py-3.5 rounded-[16px] bg-moss text-moss-ink font-extrabold text-[17px] hover:opacity-95 active:scale-[0.99] transition disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
+                >
+                  Check it
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep(3)}
+                  className="w-full min-h-[44px] px-4 py-2 text-[15px] font-bold text-soft hover:text-ink underline underline-offset-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-xl"
+                >
+                  Add excuse, link or uses (optional)
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: Anything else? (optional) */}
+          {step === 3 && (
+            <div className="space-y-4 animate-fadeIn">
+              <div>
+                <h2
+                  ref={stepHeadingRef}
+                  tabIndex={-1}
+                  className="font-display text-[30px] sm:text-[36px] text-ink outline-none"
+                >
+                  Anything else?
+                </h2>
+                <p className="text-[15px] text-soft mt-1">
+                  All optional — add context if you like, or head straight to your check.
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="check-item-note" className="text-[14px] font-bold text-soft">
+                    Your excuse (optional)
+                  </label>
+                  <input
+                    id="check-item-note"
+                    type="text"
+                    value={form.itemNote}
+                    onChange={(e) => form.setItemNote(e.target.value)}
+                    placeholder="e.g., It's 20% off until midnight and looks great on TikTok..."
+                    className="w-full min-h-[50px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line text-[16px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="check-item-url" className="text-[14px] font-bold text-soft">
+                    Product link (saved if you wait on it)
                   </label>
                   <input
                     id="check-item-url"
@@ -486,15 +725,13 @@ export function RealityCheckTab({
                     value={form.itemUrl}
                     onChange={(e) => form.setItemUrl(e.target.value)}
                     placeholder="https://store.com/product..."
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                    className="w-full min-h-[50px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line text-[16px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
                   />
                 </div>
-                <div>
-                  <label
-                    htmlFor="check-item-uses"
-                    className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
-                  >
-                    Est. uses / year
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="check-item-uses" className="text-[14px] font-bold text-soft">
+                    Estimated uses per year
                   </label>
                   <input
                     id="check-item-uses"
@@ -503,46 +740,30 @@ export function RealityCheckTab({
                     min="1"
                     value={form.itemUsesPerYear}
                     onChange={(e) => form.setItemUsesPerYear(e.target.value)}
-                    placeholder="e.g. 5"
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+                    placeholder="e.g. 12"
+                    className="w-full min-h-[50px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line text-[16px] font-bold text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
                   />
+                  {costPerUse > 0 && (
+                    <p className="text-[14px] font-semibold text-soft">
+                      Works out to {formatMoney(costPerUse, state.settings.currency)} per use.
+                    </p>
+                  )}
                 </div>
               </div>
-            )}
-          </div>
 
-          <div className="flex flex-col sm:flex-row gap-2">
-            <button
-              type="submit"
-              disabled={isAnalyzing}
-              className="flex-1 py-3.5 px-6 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md shadow-rose-600/20 transition flex items-center justify-center gap-2 disabled:opacity-60"
-            >
-              <Icon name="sparkles" className="w-4 h-4" />
-              <span>{isAnalyzing ? 'De-influencing you...' : 'Check it'}</span>
-            </button>
-
-            {isAnalyzing ? (
-              <button
-                type="button"
-                onClick={onCancelAnalysis}
-                className="py-3.5 px-5 rounded-2xl border border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 font-bold text-xs transition"
-              >
-                Cancel
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onQuickPause}
-                title="Skip the check and wait 3 days"
-                className="py-3.5 px-4 rounded-2xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-xs transition flex items-center justify-center gap-1.5"
-              >
-                <Icon name="clock" className="w-4 h-4" />
-                <span>Quick 3-day wait</span>
-              </button>
-            )}
-          </div>
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  disabled={isAnalyzing}
+                  className="w-full min-h-[56px] px-6 py-3.5 rounded-[16px] bg-moss text-moss-ink font-extrabold text-[17px] hover:opacity-95 active:scale-[0.99] transition disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
+                >
+                  Check it
+                </button>
+              </div>
+            </div>
+          )}
         </form>
-      </div>
+      )}
 
       {/* Reality Check Verdict Result */}
       {verdict && verdict.snapshot && (

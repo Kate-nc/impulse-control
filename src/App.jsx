@@ -103,6 +103,7 @@ export default function App() {
   const [itemNote, setItemNote] = useState('');
   const [itemUrl, setItemUrl] = useState('');
   const [itemUsesPerYear, setItemUsesPerYear] = useState('');
+  const [checkStep, setCheckStep] = useState(1);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [verdict, setVerdict] = useState(null);
   const verdictRef = useRef(null);
@@ -354,6 +355,7 @@ export default function App() {
     setItemNote('');
     setItemUrl('');
     setItemUsesPerYear('');
+    setCheckStep(1);
   };
 
   const runRealityCheck = async (snapshot) => {
@@ -818,16 +820,19 @@ export default function App() {
 
   const handleSubmitRealityCheck = (snapshot) => {
     if (!snapshot.name) {
+      setCheckStep(1);
       showToast('Type what you want to buy first!', 'rose');
       return;
     }
     if (snapshot.price <= 0) {
+      setCheckStep(1);
       showToast('Enter a valid price above 0.', 'rose');
       return;
     }
     const missingCategory = !snapshot.category;
     const missingTrigger = !snapshot.trigger;
     if (missingCategory || missingTrigger) {
+      setCheckStep(2);
       setFormErrors({
         category: missingCategory ? 'Pick the closest category' : '',
         trigger: missingTrigger ? "Be honest: what's behind this one?" : ''
@@ -1582,7 +1587,9 @@ export default function App() {
               itemUrl,
               setItemUrl,
               itemUsesPerYear,
-              setItemUsesPerYear
+              setItemUsesPerYear,
+              checkStep,
+              setCheckStep
             }}
             isAnalyzing={isAnalyzing}
             verdict={verdict}
