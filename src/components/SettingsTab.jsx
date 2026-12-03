@@ -811,12 +811,12 @@ export function SettingsTab({
               Ready to import: {pendingImport.fileName}
             </div>
             <p className="text-amber-900 dark:text-amber-300">
-              Found <strong>{pendingImport.counts.inventory}</strong> inventory items,{' '}
-              <strong>{pendingImport.counts.coolingList}</strong> cooling-off items, and{' '}
+              Found <strong>{pendingImport.counts.inventory}</strong> Owned items,{' '}
+              <strong>{pendingImport.counts.coolingList}</strong> Waiting items, and{' '}
               <strong>{pendingImport.counts.history}</strong> history records
               {pendingImport.counts.hasProfile ? (
                 <>
-                  , plus your <strong>Patterns profile</strong>
+                  , plus your <strong>Patterns</strong>
                 </>
               ) : null}
               .
@@ -855,7 +855,7 @@ export function SettingsTab({
 
         <div className="pt-3 border-t border-stone-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-stone-600 dark:text-zinc-400">
-            Want a clean slate? Clears inventory, timers, and stats (keeps your API key).
+            Want a clean slate? Clears Owned items, Waiting timers, and Kept history (keeps your API key).
           </span>
           {!confirmReset ? (
             <button

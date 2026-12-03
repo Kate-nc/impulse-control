@@ -275,7 +275,7 @@ export function PatternsTab({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">My Patterns &amp; Baseline</h2>
+            <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">Patterns</h2>
             <span
               className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                 profilePopulated
@@ -283,11 +283,11 @@ export function PatternsTab({
                   : 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300'
               }`}
             >
-              {profilePopulated ? 'Active in Reality Checks' : 'Not set up yet'}
+              {profilePopulated ? 'Active in Checks' : 'Not set up yet'}
             </span>
           </div>
           <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1">
-            Tell Hold On. what triggers your impulse buys and why you tend to regret them—every future Reality Check
+            Tell Hold On. what triggers your impulse buys and why you tend to regret them—every future Check
             uses this.
           </p>
         </div>
@@ -300,7 +300,7 @@ export function PatternsTab({
         className="grid grid-cols-3 gap-1.5 bg-stone-200/70 dark:bg-zinc-900 p-1 rounded-2xl border border-transparent dark:border-zinc-800"
       >
         {[
-          { id: 'profile', label: 'My Profile' },
+          { id: 'profile', label: 'Triggers & Rules' },
           { id: 'external', label: 'External AI' },
           {
             id: 'baseline',
@@ -360,7 +360,7 @@ export function PatternsTab({
 
           <TagPickerCard
             title="My Danger Zones (Apps, Stores & Times)"
-            subtitle="Where or when your guard is lowest—Reality Checks will watch for these."
+            subtitle="Where or when your guard is lowest—Checks will watch for these."
             presets={DANGER_ZONE_PRESETS}
             selected={profile.dangerZones}
             placeholder="e.g., Etsy on my phone, Sephora sales, Target..."
@@ -401,7 +401,7 @@ export function PatternsTab({
               <div>
                 <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">My Personal Guardrails</h3>
                 <p className="text-xs text-stone-600 dark:text-zinc-400">
-                  Short rules you want your future self (and the AI) to enforce.
+                  Short rules you want your future self (and the coach) to enforce.
                 </p>
               </div>
             </div>
@@ -454,7 +454,7 @@ export function PatternsTab({
                   Lessons Learned from 30-Day Check-Ins
                 </h3>
                 <p className="text-xs text-stone-600 dark:text-zinc-400">
-                  Distilled from your purchase debriefs (or added directly here) and fed into future Reality Checks.
+                  Distilled from your purchase debriefs (or added directly here) and fed into future Checks.
                 </p>
               </div>
             </div>
@@ -514,10 +514,10 @@ export function PatternsTab({
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">
-                  Personal Coaching Summary (AI Context)
+                  Coaching Summary (AI Context)
                 </h3>
                 <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5">
-                  A short summary injected into every AI Reality Check—edit freely, paste from an external AI, or
+                  A short summary injected into every AI Check—edit freely, paste from an external AI, or
                   auto-synthesize from your patterns above.
                 </p>
               </div>
@@ -567,7 +567,7 @@ export function PatternsTab({
               <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1 leading-relaxed">
                 Already use Claude, ChatGPT, Gemini, or an agent with access to your receipts/order history? Copy one
                 of these prompts so it can analyze your past purchases or interview you, then give you a clean JSON
-                profile to paste back here.
+                summary to paste back here.
               </p>
             </div>
 
@@ -690,7 +690,7 @@ export function PatternsTab({
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-extrabold text-emerald-950 dark:text-emerald-200">
                     {parsedPreview.mode === 'json'
-                      ? 'Structured Profile Detected!'
+                      ? 'Structured Patterns Detected!'
                       : 'Plain-Text Summary Detected'}
                   </div>
                   <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200 text-[10px] font-extrabold uppercase">
@@ -754,14 +754,14 @@ export function PatternsTab({
                     onClick={() => handleConfirmExternalImport('merge')}
                     className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition"
                   >
-                    Merge with My Profile
+                    Merge with Patterns
                   </button>
                   <button
                     type="button"
                     onClick={() => handleConfirmExternalImport('replace')}
                     className="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold transition"
                   >
-                    Replace Profile
+                    Replace Patterns
                   </button>
                   <button
                     type="button"
@@ -782,8 +782,7 @@ export function PatternsTab({
         <div className="space-y-4">
           <div className="bg-stone-100/90 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-2xl p-3.5 text-xs text-stone-700 dark:text-zinc-300">
             <strong>Baseline seeds don’t inflate your budget:</strong> Past purchases logged here immediately sharpen
-            your Reality Checks and regret patterns, while staying separate from your Monthly Fun Budget and live Skip
-            Win Rate.
+            your Checks and regret patterns, while staying separate from your Monthly Fun Budget and live Win Rate.
           </div>
 
           <form

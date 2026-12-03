@@ -195,7 +195,7 @@ describe('Gemini response and error parsing', () => {
     expect(prompt).toContain('Same category (Kitchen & Home):\n- French press');
     expect(prompt).toContain('Other categories');
     expect(prompt).toContain('- Reusable water bottle (Everyday Carry)');
-    expect(prompt).toContain('Same-category items already in Cooling-Off: Electric milk frother (£35)');
+    expect(prompt).toContain('Same-category items already in Waiting: Electric milk frother (£35)');
     expect(prompt).toContain('User\'s excuse/note: "Matches my kitchen vibe"');
     expect(prompt).toContain('rated WORTH IT: Cast iron skillet');
     expect(prompt).toContain('ONLY mention work hours in "realityCheck"');
@@ -786,7 +786,7 @@ describe('upgraded offline fallback excuse & sub-domain intelligence', () => {
         { name: 'Blender', price: 60, category: 'Kitchen & Home' }
       ]
     });
-    expect(pileupVerdict.realityCheck).toContain('3 items (£230) cooling off');
+    expect(pileupVerdict.realityCheck).toContain('3 items (£230) waiting');
   });
 
   it('returns sub-domain tailored inventory prompts and free alternatives', () => {

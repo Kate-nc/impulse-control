@@ -8,17 +8,17 @@ import { AlternativesDeepDive } from './AlternativesDeepDive.jsx';
 
 const VERDICT_TIER_STYLES = {
   skip: {
-    label: 'Strong Skip',
+    label: 'Let it pass',
     badgeClass: 'bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800',
     icon: 'flame'
   },
   pause: {
-    label: 'Pause & Test First',
+    label: 'Wait first',
     badgeClass: 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800',
     icon: 'clock'
   },
   reasonable: {
-    label: 'Urgent / Essential Need',
+    label: 'Fair buy',
     badgeClass: 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800',
     icon: 'check'
   }
@@ -101,7 +101,13 @@ export function RealityCheckTab({
   const tierMeta = verdict ? VERDICT_TIER_STYLES[verdict.verdictTier] || VERDICT_TIER_STYLES.pause : null;
   const pauseLabel =
     verdict?.verdictTier === 'pause' && verdict?.recommendedPauseHours
-      ? `Pause ${verdict.recommendedPauseHours === 168 ? '7d' : `${verdict.recommendedPauseHours}h`} & Test`
+      ? `Wait first · ${
+          verdict.recommendedPauseHours === 168
+            ? '7 days'
+            : verdict.recommendedPauseHours === 72
+              ? '3 days'
+              : `${verdict.recommendedPauseHours}h`
+        }`
       : tierMeta?.label;
 
   const handleQuickAddOwned = (e) => {
@@ -192,7 +198,7 @@ export function RealityCheckTab({
       {!state.onboardingDismissed && state.history.length === 0 && (
         <div className="bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-amber-950 dark:text-amber-100 space-y-0.5">
-            <div className="font-extrabold">Quick setup for sharper reality checks</div>
+            <div className="font-extrabold">Quick setup for sharper checks</div>
             <p className="text-amber-900/90 dark:text-amber-200/80">
               Currently calculating work hours at{' '}
               <strong>
@@ -236,7 +242,7 @@ export function RealityCheckTab({
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold uppercase tracking-wider">
                 <Icon name="flame" className="w-3.5 h-3.5" />
-                Impulse Checkpoint
+                Check
               </span>
               {hasProfile && (
                 <button
@@ -447,7 +453,7 @@ export function RealityCheckTab({
                     htmlFor="check-item-url"
                     className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
                   >
-                    Product URL (saved if you park it)
+                    Product URL (saved if you wait on it)
                   </label>
                   <input
                     id="check-item-url"
@@ -487,7 +493,7 @@ export function RealityCheckTab({
               className="flex-1 py-3.5 px-6 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md shadow-rose-600/20 transition flex items-center justify-center gap-2 disabled:opacity-60"
             >
               <Icon name="sparkles" className="w-4 h-4" />
-              <span>{isAnalyzing ? 'De-influencing you...' : 'Reality Check Me'}</span>
+              <span>{isAnalyzing ? 'De-influencing you...' : 'Check it'}</span>
             </button>
 
             {isAnalyzing ? (
@@ -502,11 +508,11 @@ export function RealityCheckTab({
               <button
                 type="button"
                 onClick={onQuickPause}
-                title="Skip the AI check and park directly for 72 hours"
+                title="Skip the check and wait 3 days"
                 className="py-3.5 px-4 rounded-2xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-xs transition flex items-center justify-center gap-1.5"
               >
                 <Icon name="clock" className="w-4 h-4" />
-                <span>Quick 72h Pause</span>
+                <span>Quick 3-day wait</span>
               </button>
             )}
           </div>
@@ -608,7 +614,7 @@ export function RealityCheckTab({
                 <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-stone-200/80 dark:border-zinc-700 space-y-3">
                   <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
                     <Icon name="box" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>{hasDiyAlternative ? 'Use What You Already Own' : 'Already in Your Inventory'}</span>
+                    <span>{hasDiyAlternative ? 'Use From Owned' : 'Already in Owned'}</span>
                   </div>
                   <ul className="space-y-2.5 text-sm text-stone-700 dark:text-zinc-300">
                     {verdict.ownedMatches.map((match, idx) => {
@@ -656,7 +662,7 @@ export function RealityCheckTab({
               <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-dashed border-stone-300 dark:border-zinc-700 space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
                   <Icon name="box" className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span>Check What You Already Own</span>
+                  <span>Check Owned</span>
                 </div>
                 <p className="text-sm text-stone-700 dark:text-zinc-300 leading-snug">{verdict.inventoryPrompt}</p>
                 {verdictStarterChips.length > 0 && (
@@ -713,7 +719,7 @@ export function RealityCheckTab({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition"
                       >
                         <Icon name="refresh" className={`w-3.5 h-3.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
-                        <span>Re-check with updated inventory</span>
+                        <span>Re-check with updated Owned</span>
                       </button>
                     )}
                   </div>
@@ -792,14 +798,14 @@ export function RealityCheckTab({
                 className="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm transition flex items-center justify-center gap-1.5"
               >
                 <Icon name="check" className="w-4 h-4" />
-                <span>I Skipped It! (+{formatMoney(verdict.snapshot.price, verdict.snapshot.currency)})</span>
+                <span>Let it pass · keep {formatMoney(verdict.snapshot.price, verdict.snapshot.currency)}</span>
               </button>
 
               <div className="flex gap-1.5">
                 {[
-                  { label: '24h Pause', hrs: 24 },
-                  { label: '72h Pause', hrs: 72 },
-                  { label: '7d Pause', hrs: 168 }
+                  { label: 'Wait 24h', hrs: 24 },
+                  { label: 'Wait 3 days', hrs: 72 },
+                  { label: 'Wait 7 days', hrs: 168 }
                 ].map((opt) => {
                   const isRecommended =
                     verdict.verdictTier === 'pause' && verdict.recommendedPauseHours === opt.hrs;

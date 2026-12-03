@@ -65,7 +65,7 @@ export function downloadCoolingReminderIcs(item, currency) {
     item.verdictSummary?.headline ? `Hold On. verdict: ${item.verdictSummary.headline}` : '',
     item.verdictSummary?.deepDiveNote ? `Workaround to test: ${item.verdictSummary.deepDiveNote}` : '',
     item.url ? `Link: ${item.url}` : '',
-    'Ask yourself: do you still genuinely want this, or has the urge faded?'
+    'Wait finished — ask yourself: do you still genuinely want this, or has the urge faded?'
   ].filter(Boolean);
 
   const ics = [
@@ -77,7 +77,7 @@ export function downloadCoolingReminderIcs(item, currency) {
     `DTSTAMP:${toIcsUtcTimestamp(Date.now())}`,
     `DTSTART:${toIcsUtcTimestamp(startMs)}`,
     `DTEND:${toIcsUtcTimestamp(endMs)}`,
-    `SUMMARY:${escapeIcsText(`Hold On. Check-In: ${item.name} (${formatMoney(item.price, currency)})`)}`,
+    `SUMMARY:${escapeIcsText(`Hold On. Wait Check-In: ${item.name} (${formatMoney(item.price, currency)})`)}`,
     `DESCRIPTION:${escapeIcsText(lines.join('\n'))}`,
     'END:VEVENT',
     'END:VCALENDAR'

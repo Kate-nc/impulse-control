@@ -95,7 +95,7 @@ export function StatsTab({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">Saved &amp; Stats</h2>
+          <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">Kept</h2>
           {skipStreak >= 2 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold">
               🔥 {skipStreak} streak
@@ -255,9 +255,9 @@ export function StatsTab({
       {/* KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-emerald-600 text-white rounded-3xl p-4 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-100">Money Saved</div>
+          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-100">Kept</div>
           <div className="text-2xl font-extrabold mt-1">{formatMoney(stats.totalSaved, currency)}</div>
-          <div className="text-[11px] text-emerald-100 mt-0.5">{stats.defeatedCount} skipped</div>
+          <div className="text-[11px] text-emerald-100 mt-0.5">{stats.defeatedCount} passed</div>
         </div>
 
         <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-4">
@@ -331,7 +331,7 @@ export function StatsTab({
         <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">What Triggers Your Spending Most?</h3>
         {filteredHistory.length === 0 ? (
           <p className="text-xs text-stone-600 dark:text-zinc-400">
-            Complete your first Reality Check decision to see your trigger patterns here.
+            Complete your first Check decision to see your trigger patterns here.
           </p>
         ) : (
           <div className="space-y-3">
@@ -345,7 +345,7 @@ export function StatsTab({
                     </span>
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="text-emerald-700 dark:text-emerald-400 font-bold">
-                        Saved {formatMoney(t.savedAmt, currency)}
+                        Kept {formatMoney(t.savedAmt, currency)}
                       </span>
                       {t.spentAmt > 0 && (
                         <span className="text-rose-700 dark:text-rose-400 font-bold">
@@ -397,7 +397,7 @@ export function StatsTab({
                         }`}
                       >
                         {h.outcome === 'skipped'
-                          ? `Saved ${formatMoney(h.price, currency)}`
+                          ? `Kept ${formatMoney(h.price, currency)}`
                           : `Bought (${formatMoney(h.price, currency)})`}
                       </span>
                       <button

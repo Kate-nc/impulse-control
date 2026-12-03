@@ -497,7 +497,7 @@ export default function App() {
       scrollToVerdict();
     } catch (err) {
       if (err?.name === 'AbortError') {
-        showToast('Reality check cancelled.', 'dark');
+        showToast('Check cancelled.', 'dark');
         return;
       }
       console.error('Unexpected AI error, falling back to local engine:', err);
@@ -530,7 +530,7 @@ export default function App() {
     const lower = trimmed.toLowerCase();
     const exists = state.inventory.some((i) => i.name.toLowerCase() === lower);
     if (exists) {
-      showToast(`"${trimmed}" is already in your inventory.`, 'dark');
+      showToast(`"${trimmed}" is already in Owned.`, 'dark');
       return false;
     }
     setState((prev) => ({
@@ -557,7 +557,7 @@ export default function App() {
       (i) => i.id !== id && i.name.toLowerCase() === trimmed.toLowerCase()
     );
     if (duplicate) {
-      showToast(`"${trimmed}" is already in your inventory.`, 'rose');
+      showToast(`"${trimmed}" is already in Owned.`, 'rose');
       return false;
     }
     setState((prev) => ({
@@ -762,7 +762,7 @@ export default function App() {
       showToast('Enter an item name and price first.', 'rose');
       return;
     }
-    // Quick pause allows saving without forcing category/trigger selection first;
+    // Quick wait allows saving without forcing category/trigger selection first;
     // fall back to the inferred category (else 'Other') and 'boredom' only at save time, never as a visible pre-selection.
     const resolvedCategory = snap.category || inferCategory(snap.name) || 'Other';
     const resolvedTrigger = snap.trigger || 'boredom';
@@ -799,7 +799,8 @@ export default function App() {
     setState((prev) => ({ ...prev, coolingList: [newEntry, ...prev.coolingList] }));
     clearCheckForm();
     setActiveTab('cooling');
-    showToast(`Parked for ${durationHours === 168 ? '7 days' : durationHours + 'h'}!`, 'emerald');
+    const waitLabel = durationHours === 168 ? '7 days' : durationHours === 72 ? '3 days' : `${durationHours}h`;
+    showToast(`Added to Waiting for ${waitLabel}!`, 'emerald');
   };
 
   const discardCoolingItem = (item) => {
@@ -807,7 +808,7 @@ export default function App() {
       ...prev,
       coolingList: prev.coolingList.filter((c) => c.id !== item.id)
     }));
-    showToast(`Removed "${item.name}" from Cooling-Off.`, 'dark', {
+    showToast(`Removed "${item.name}" from Waiting.`, 'dark', {
       label: 'Undo',
       onClick: () => {
         setState((prev) => ({ ...prev, coolingList: [item, ...prev.coolingList] }));
@@ -876,7 +877,7 @@ export default function App() {
     if (!itemObj) clearCheckForm();
 
     if (outcome === 'skipped') {
-      showToast(`Nice! You just saved ${formatMoney(target.price, state.settings.currency)}!`, 'emerald');
+      showToast(`Nice! You kept ${formatMoney(target.price, state.settings.currency)}!`, 'emerald');
     } else {
       setRecentPurchaseBanner(record);
       const alreadyOwned = state.inventory.some((i) => i.name.toLowerCase() === target.name.toLowerCase());
@@ -941,7 +942,7 @@ export default function App() {
 
     if (rating) {
       const opt = REGRET_OPTIONS.find((r) => r.id === rating);
-      showToast(`Check-in saved (${opt ? opt.label : rating}) — future reality checks updated!`, 'emerald');
+      showToast(`Check-in saved (${opt ? opt.label : rating}) — future checks updated!`, 'emerald');
     }
 
     const currentModal = checkInModalState;
@@ -1024,7 +1025,7 @@ export default function App() {
     const lower = cleaned.toLowerCase();
     const existingList = Array.isArray(userProfile[field]) ? userProfile[field] : [];
     if (existingList.some((item) => item.toLowerCase() === lower)) {
-      showToast(`"${cleaned}" is already in your Patterns.`, 'dark');
+      showToast(`"${cleaned}" is already in Patterns.`, 'dark');
       return;
     }
     setState((prev) => {
@@ -1036,7 +1037,7 @@ export default function App() {
         profile: { ...current, [field]: [...list, cleaned], updatedAt: Date.now() }
       };
     });
-    showToast(`Added "${cleaned}" to your Patterns.`, 'emerald');
+    showToast(`Added "${cleaned}" to Patterns.`, 'emerald');
   };
 
   const removeProfileListItem = (field, value) => {
@@ -1060,7 +1061,7 @@ export default function App() {
     if (!cleaned) return;
     const lower = cleaned.toLowerCase();
     if (userProfile.learnedTakeaways.some((t) => t.text.toLowerCase() === lower)) {
-      showToast('That lesson is already saved in My Patterns.', 'dark');
+      showToast('That lesson is already saved in Patterns.', 'dark');
       return;
     }
     setState((prev) => {
@@ -1081,7 +1082,7 @@ export default function App() {
         }
       };
     });
-    showToast('Lesson saved to My Patterns!', 'emerald');
+    showToast('Lesson saved to Patterns!', 'emerald');
   };
 
   const removeProfileTakeaway = (id) => {
@@ -1138,7 +1139,7 @@ export default function App() {
         }
       };
     });
-    showToast('Debrief lesson added to My Patterns!', 'emerald');
+    showToast('Debrief lesson added to Patterns!', 'emerald');
   };
 
   const applyExternalProfileImport = ({ profile: incomingProfile, pastPurchases = [], mode = 'merge' }) => {
@@ -1171,8 +1172,8 @@ export default function App() {
       freshSeeds.length > 0 ? ` + ${freshSeeds.length} past purchase${freshSeeds.length === 1 ? '' : 's'}` : '';
     showToast(
       mode === 'replace'
-        ? `Patterns profile replaced${seedNote}!`
-        : `Patterns profile merged${seedNote}!`,
+        ? `Patterns replaced${seedNote}!`
+        : `Patterns merged${seedNote}!`,
       'emerald'
     );
   };
@@ -1203,7 +1204,7 @@ export default function App() {
       });
       if (result.ok && result.summary) {
         updateProfile({ aiBaselineSummary: result.summary });
-        showToast('Personal coaching summary updated!', 'emerald');
+        showToast('Coaching summary updated!', 'emerald');
       } else {
         showToast(result.error?.message || 'Could not synthesize summary right now.', 'rose');
       }
@@ -1326,7 +1327,7 @@ export default function App() {
     localRefreshSeedRef.current = 0;
     setIsRefreshingSuggestions(false);
     setIsSynthesizingSummary(false);
-    showToast('All items, timers, patterns, and stats cleared (API keys kept).', 'dark');
+    showToast('All Owned items, Waiting timers, Patterns, and Kept history cleared (API keys kept).', 'dark');
   };
 
   const updateSettings = (patch) => {
@@ -1388,7 +1389,7 @@ export default function App() {
     { id: 'check', label: 'Check', icon: 'flame' },
     {
       id: 'cooling',
-      label: `Cooling-Off (${state.coolingList.length})`,
+      label: `Waiting (${state.coolingList.length})`,
       icon: 'clock',
       readyCount: readyCoolingCount
     },
@@ -1396,7 +1397,7 @@ export default function App() {
     { id: 'patterns', label: 'Patterns', icon: 'compass' },
     {
       id: 'stats',
-      label: 'Stats',
+      label: 'Kept',
       icon: 'piggy',
       alertCount: pendingRegretCheckIns.length
     }
@@ -1406,7 +1407,7 @@ export default function App() {
     { id: 'check', label: 'Check', icon: 'flame' },
     {
       id: 'cooling',
-      label: 'Cooling-Off',
+      label: 'Waiting',
       icon: 'clock',
       badge: state.coolingList.length,
       readyCount: readyCoolingCount
@@ -1415,7 +1416,7 @@ export default function App() {
     { id: 'patterns', label: 'Patterns', icon: 'compass' },
     {
       id: 'stats',
-      label: 'Stats',
+      label: 'Kept',
       icon: 'piggy',
       badge: pendingRegretCheckIns.length,
       badgeTone: 'amber'
@@ -1452,7 +1453,7 @@ export default function App() {
                 Hold On.
               </h1>
               <p className="text-[11px] font-medium text-stone-600 dark:text-zinc-400 mt-0.5 truncate">
-                De-influencing &amp; impulse pause
+                Think before you buy
               </p>
             </div>
           </div>
@@ -1464,7 +1465,7 @@ export default function App() {
               className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <Icon name="piggy" className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>{formatMoney(allTimeSaved, state.settings.currency)} saved</span>
+              <span>{formatMoney(allTimeSaved, state.settings.currency)} kept</span>
             </button>
 
             <button

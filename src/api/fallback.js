@@ -305,7 +305,7 @@ const SUBDOMAIN_FREE_ALTERNATIVES = [
     terms: ['shoe', 'sneaker', 'trainer', 'boot', 'loafer', 'jacket', 'coat', 'sweater', 'shirt', 'jean'],
     alternatives: [
       'Clean, steam, or restyle 2 existing pieces into 3 new outfits tonight',
-      'Check secondhand (Vinted/Depop/charity shop) only after a 72h pause'
+      'Check secondhand (Vinted/Depop/charity shop) only after a 3-day wait'
     ]
   },
   {
@@ -326,7 +326,7 @@ const DEFAULT_FREE_ALTERNATIVES = {
   'Hobbies & Fitness': ['Test the habit for 3 sessions using free YouTube tutorials', 'Borrow gear before committing to owning it'],
   'Home Decor': ['Swap art, lamps, or plants between rooms for a free refresh', 'Clear and restyle one surface you already own'],
   'Everyday Carry': ['Empty, clean, and repack your current daily bag first', 'Use a spare pouch or notebook from around the house'],
-  Other: ['Borrow one or check secondhand after a cooldown', 'Test a simple household workaround for a few days']
+  Other: ['Borrow one or check secondhand after waiting', 'Test a simple household workaround for a few days']
 };
 
 const BROKEN_REPLACEMENT_PATTERN =
@@ -1029,15 +1029,15 @@ export function generateFallbackVerdict({
     },
     pause: {
       gentle: [
-        `Not urgent—park "${item}" and check back later.`,
+        `Not urgent—wait on "${item}" and check back later.`,
         `Sleep on "${item}" before spending a penny.`
       ],
       playful: [
-        `Pause first—let "${item}" earn its spot.`,
-        `Cool off first—see if "${item}" survives the wait.`
+        `Wait first—let "${item}" earn its spot.`,
+        `Wait it out—see if "${item}" survives a few days.`
       ],
       savage: [
-        `Park "${item}"—if it's real, it'll survive a cooldown.`,
+        `Wait on "${item}"—if it's real, it'll still matter later.`,
         `Wait it out—"${item}" isn't running away.`
       ]
     },
@@ -1074,14 +1074,14 @@ export function generateFallbackVerdict({
     );
   }
   if (sameCategoryCooling.length > 0) {
-    const parkedNames = sameCategoryCooling
+    const waitingNames = sameCategoryCooling
       .slice(0, 2)
       .map((c) => c.name)
       .join(' & ');
-    rankedSignals.push(`You already have ${parkedNames} cooling off in ${category}.`);
+    rankedSignals.push(`You already have ${waitingNames} waiting in ${category}.`);
   } else if (safeCooling.length >= 3) {
     rankedSignals.push(
-      `You already have ${safeCooling.length} items (${formatMoney(totalCoolingSpend, currency)}) cooling off—would you pick this over them?`
+      `You already have ${safeCooling.length} items (${formatMoney(totalCoolingSpend, currency)}) waiting—would you pick this over them?`
     );
   }
   if (hasCategoryRegret) {
@@ -1099,13 +1099,13 @@ export function generateFallbackVerdict({
     rankedSignals.push(`At ${estimatedUses} uses/yr, that's ${formatMoney(costPerUse, currency)} per use.`);
   }
   if (verdictTier !== 'reasonable' && skipStreak >= 2) {
-    rankedSignals.push(`You're on a ${skipStreak}-impulse skip streak—protect it.`);
+    rankedSignals.push(`You're on a ${skipStreak}-impulse streak—protect it.`);
   }
   if (rankedSignals.length === 0 && Array.isArray(topRegretReasons) && topRegretReasons.length > 0 && verdictTier !== 'reasonable') {
     rankedSignals.push(`Your #1 past regret pattern is "${topRegretReasons[0].reason}"—check if this fits it.`);
   }
   if (rankedSignals.length === 0 && hasCategoryWorthIt && verdictTier === 'pause') {
-    rankedSignals.push(`You've been happy with ${categoryWorthIts[0]} before, so a short pause will tell if this measures up.`);
+    rankedSignals.push(`You've been happy with ${categoryWorthIts[0]} before, so a short wait will tell if this measures up.`);
   }
   if (rankedSignals.length === 0 && monthlyBudget > 0 && budgetRemaining !== null) {
     rankedSignals.push(
@@ -1119,7 +1119,7 @@ export function generateFallbackVerdict({
   if (verdictTier === 'reasonable') {
     baseReality = `Replacing an urgent essential isn't impulse shopping—just pick a practical version without paying a hype markup.`;
   } else if (isGift) {
-    baseReality = `Thoughtful gifts are lovely, just park "${item}" briefly to confirm it fits your budget and isn't a last-minute panic buy.`;
+    baseReality = `Thoughtful gifts are lovely, just wait briefly on "${item}" to confirm it fits your budget and isn't a last-minute panic buy.`;
   } else if (excusePattern === 'shipping') {
     baseReality = `Spending ${formatMoney(price, currency)} on "${item}" just to unlock free shipping is still losing money.`;
   } else if (excusePattern === 'social') {
@@ -1151,7 +1151,7 @@ export function generateFallbackVerdict({
     };
     baseReality = triggerLines[trigger] || triggerLines.boredom;
     if (hoursWorked >= 3 && !topSignals) {
-      baseReality += ` At ${formatHours(hoursWorked)} of work, it deserves a real cooldown.`;
+      baseReality += ` At ${formatHours(hoursWorked)} of work, it deserves a real wait.`;
     }
   }
 
@@ -1190,7 +1190,7 @@ export function generateFallbackVerdict({
       `Quietly doing its job every week with zero buyer's remorse.`
     ],
     pause: [
-      `If you still miss "${item}" after cooling off, buy guilt-free; if not, you keep ${formatMoney(price, currency)}.`,
+      `If you still miss "${item}" after waiting, buy guilt-free; if not, you keep ${formatMoney(price, currency)}.`,
       `By day 30 you'll either forget it existed or know for certain it earned the spend.`
     ],
     skip: [

@@ -102,7 +102,7 @@ export function AlternativesDeepDive({
       {
         id: 'minimal',
         label: 'Cheapest / secondhand / repair',
-        prompt: `If I genuinely still need the function of "${itemName}" after cooling off, what is the simplest bare-bones, repairable, or secondhand option and what specs actually matter (no hype or upsells)?`
+        prompt: `If I genuinely still need the function of "${itemName}" after waiting, what is the simplest bare-bones, repairable, or secondhand option and what specs actually matter (no hype or upsells)?`
       }
     ];
   }, [firstOwnedMatchLabel, itemName, currency]);
@@ -386,7 +386,7 @@ export function AlternativesDeepDive({
 
           {showNudgeBack && (
             <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 px-3 py-2 text-[11px] text-amber-950 dark:text-amber-200">
-              Looks like you have a solid test or answer—ready to <strong>Skip</strong> or <strong>Park it</strong> below?
+              Looks like you have a solid test or answer—ready to <strong>Let it pass</strong> or <strong>Wait</strong> below?
             </div>
           )}
 
@@ -417,7 +417,7 @@ export function AlternativesDeepDive({
             <div className="rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 px-3 py-2.5 text-[11px] text-amber-950 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
               <span>
                 <strong>5-turn de-influencing cap reached</strong> so this doesn’t turn into a shopping rabbit hole.
-                Ready to Skip or Park it?
+                Ready to Let it pass or Wait?
               </span>
               <button
                 type="button"

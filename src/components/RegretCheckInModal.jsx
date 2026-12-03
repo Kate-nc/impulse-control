@@ -406,7 +406,7 @@ export function RegretCheckInModal({
                   {queueInfo?.isGate
                     ? queueInfo.currentIndex + 1 < queueInfo.total
                       ? 'Save & Next Overdue Item'
-                      : 'Save & Run Reality Check'
+                      : 'Save & Run Check'
                     : 'Save Check-In'}
                 </button>
                 <button
@@ -426,7 +426,7 @@ export function RegretCheckInModal({
                   onClick={onSnoozeGate}
                   className="w-full py-2 text-xs font-semibold text-stone-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition"
                 >
-                  Snooze 24h &amp; run my Reality Check now
+                  Snooze 24h &amp; run my Check now
                 </button>
               )}
             </div>
@@ -445,7 +445,7 @@ export function RegretCheckInModal({
                 ← Back to check-in
               </button>
               <span className="text-[11px] font-bold text-stone-500 dark:text-zinc-400">
-                {hasAnyApiKey ? `Debrief with ${activeProviderName}` : 'Guided Self-Debrief (Offline)'}
+                {hasAnyApiKey ? `Debrief with ${activeProviderName}` : 'Guided Self-Debrief'}
               </span>
             </div>
 
@@ -540,7 +540,7 @@ export function RegretCheckInModal({
                 htmlFor="debrief-takeaway"
                 className="block text-xs font-extrabold text-amber-950 dark:text-amber-200"
               >
-                Lesson to save to My Patterns (editable)
+                Lesson to save to Patterns (editable)
               </label>
               <input
                 id="debrief-takeaway"
