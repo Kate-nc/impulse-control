@@ -1641,7 +1641,22 @@ export default function App() {
             onOpenCheckIn={openCheckInModal}
             onDismissRecentPurchase={() => setRecentPurchaseBanner(null)}
             onDownloadThirtyDayReminder={() => showToast('Day-30 check-in calendar reminder (.ics) downloaded!', 'emerald')}
-            onDismissOnboarding={() => setState((prev) => ({ ...prev, onboardingDismissed: true }))}
+            onConfirmHourlyWage={(nextWage, { skipped = false } = {}) => {
+              const parsed = parseFloat(nextWage);
+              const valid = Number.isFinite(parsed) && parsed >= 1 ? parsed : hourlyWage;
+              setState((prev) => ({
+                ...prev,
+                onboardingDismissed: true,
+                settings: {
+                  ...prev.settings,
+                  hourlyWage: valid,
+                  hourlyWageConfirmed: true
+                }
+              }));
+              if (!skipped) {
+                showToast(`Hourly wage saved (${state.settings.currency}${valid}/hr).`, 'emerald');
+              }
+            }}
             onOpenPatterns={() => setActiveTab('patterns')}
             onOpenSettings={() => setActiveTab('settings')}
             showToast={showToast}

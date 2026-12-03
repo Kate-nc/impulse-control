@@ -114,6 +114,14 @@ export function migrateAppState(saved, defaultState) {
 
   const profile = normalizeProfile(saved.profile ?? defaultState.profile);
 
+  const savedWage = Number(savedSettings.hourlyWage);
+  const hourlyWageConfirmed =
+    typeof savedSettings.hourlyWageConfirmed === 'boolean'
+      ? savedSettings.hourlyWageConfirmed
+      : Number.isFinite(savedWage) && savedWage !== 20
+        ? true
+        : Boolean(defaultState.settings?.hourlyWageConfirmed);
+
   return {
     ...defaultState,
     ...saved,
@@ -124,6 +132,7 @@ export function migrateAppState(saved, defaultState) {
     settings: {
       ...defaultState.settings,
       ...savedSettings,
+      hourlyWageConfirmed,
       aiProvider,
       model: models.gemini,
       models,

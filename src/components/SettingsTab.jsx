@@ -216,7 +216,7 @@ export function SettingsTab({
     const parsed = parseFloat(hourlyWageDraft);
     const valid = Number.isFinite(parsed) && parsed >= 1 ? parsed : 20;
     setHourlyWageDraft(String(valid));
-    onUpdateSettings({ hourlyWage: valid });
+    onUpdateSettings({ hourlyWage: valid, hourlyWageConfirmed: true });
   };
 
   const commitGoalTarget = () => {
@@ -278,7 +278,7 @@ export function SettingsTab({
                 setHourlyWageDraft(e.target.value);
                 const parsed = parseFloat(e.target.value);
                 if (Number.isFinite(parsed) && parsed >= 1) {
-                  onUpdateSettings({ hourlyWage: parsed });
+                  onUpdateSettings({ hourlyWage: parsed, hourlyWageConfirmed: true });
                 }
               }}
               onBlur={commitHourlyWage}

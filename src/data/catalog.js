@@ -345,6 +345,7 @@ export const DEFAULT_STATE = {
   settings: {
     currency: '£',
     hourlyWage: 20,
+    hourlyWageConfirmed: false,
     bluntness: 'playful',
     aiProvider: 'anthropic',
     model: DEFAULT_GEMINI_MODEL,

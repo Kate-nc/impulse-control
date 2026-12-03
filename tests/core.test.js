@@ -815,6 +815,50 @@ describe('Anthropic Claude provider & multi-provider failover', () => {
     expect(resolvePrimaryProvider(migrated.settings, migrated.apiKeys)).toBe('gemini');
   });
 
+  it('migrates settings.hourlyWageConfirmed and tolerates its absence in old backups', () => {
+    expect(DEFAULT_STATE.settings.hourlyWageConfirmed).toBe(false);
+
+    // Existing user with a custom wage is automatically confirmed so they are never asked
+    const customWageMigrated = migrateAppState(
+      { settings: { hourlyWage: 35, currency: '£' } },
+      DEFAULT_STATE
+    );
+    expect(customWageMigrated.settings.hourlyWageConfirmed).toBe(true);
+    expect(customWageMigrated.settings.hourlyWage).toBe(35);
+
+    // Existing user still on default £20 with no flag remains unconfirmed
+    const defaultWageMigrated = migrateAppState(
+      { settings: { hourlyWage: 20, currency: '£' } },
+      DEFAULT_STATE
+    );
+    expect(defaultWageMigrated.settings.hourlyWageConfirmed).toBe(false);
+
+    // Explicit flag is respected even when wage is 20 (e.g. user skipped or confirmed £20)
+    const explicitlyConfirmed = migrateAppState(
+      { settings: { hourlyWage: 20, hourlyWageConfirmed: true } },
+      DEFAULT_STATE
+    );
+    expect(explicitlyConfirmed.settings.hourlyWageConfirmed).toBe(true);
+
+    // Old backup without hourlyWageConfirmed merges cleanly
+    const mergedOldCustom = mergeBackupData(
+      { ...DEFAULT_STATE },
+      { settings: { hourlyWage: 42, currency: '$' } },
+      'merge',
+      DEFAULT_STATE.settings
+    );
+    expect(mergedOldCustom.settings.hourlyWage).toBe(42);
+    expect(mergedOldCustom.settings.hourlyWageConfirmed).toBe(true);
+
+    const mergedOldDefault = mergeBackupData(
+      { ...DEFAULT_STATE, settings: { ...DEFAULT_STATE.settings, hourlyWageConfirmed: true } },
+      { settings: { hourlyWage: 20, currency: '£' } },
+      'replace',
+      DEFAULT_STATE.settings
+    );
+    expect(mergedOldDefault.settings.hourlyWageConfirmed).toBe(true);
+  });
+
   it('extracts Anthropic response text and maps provider-specific error hints', () => {
     const text = extractAnthropicResponseText({
       content: [

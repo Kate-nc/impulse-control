@@ -76,7 +76,7 @@ export function RealityCheckTab({
   onOpenCheckIn,
   onDismissRecentPurchase,
   onDownloadThirtyDayReminder,
-  onDismissOnboarding,
+  onConfirmHourlyWage,
   onOpenPatterns,
   onOpenSettings,
   showToast
@@ -84,11 +84,16 @@ export function RealityCheckTab({
   const [showExtraFields, setShowExtraFields] = useState(false);
   const [quickOwnedDraft, setQuickOwnedDraft] = useState('');
   const [addedOwnedNames, setAddedOwnedNames] = useState([]);
+  const [wagePromptDraft, setWagePromptDraft] = useState(String(hourlyWage));
 
   useEffect(() => {
     setQuickOwnedDraft('');
     setAddedOwnedNames([]);
   }, [verdict]);
+
+  useEffect(() => {
+    setWagePromptDraft(String(hourlyWage));
+  }, [hourlyWage]);
 
   const numericPrice = Math.max(0, parseFloat(form.itemPrice) || 0);
   const hoursWorked = numericPrice / hourlyWage;
@@ -127,6 +132,14 @@ export function RealityCheckTab({
     if (added) {
       setAddedOwnedNames((prev) => [...prev, chipName]);
     }
+  };
+
+  const handleSaveWagePrompt = (e) => {
+    e.preventDefault();
+    const parsed = parseFloat(wagePromptDraft);
+    const valid = Number.isFinite(parsed) && parsed >= 1 ? parsed : 20;
+    setWagePromptDraft(String(valid));
+    onConfirmHourlyWage?.(valid, { skipped: false });
   };
 
   const verdictStarterChips = (() => {
@@ -194,44 +207,57 @@ export function RealityCheckTab({
         </div>
       )}
 
-      {/* First-visit Quick-Setup Strip */}
-      {!state.onboardingDismissed && state.history.length === 0 && (
-        <div className="bg-stone-100/95 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-zinc-900 dark:text-zinc-100 space-y-0.5">
-            <div className="font-extrabold">Quick setup for sharper checks</div>
-            <p className="text-stone-600 dark:text-zinc-400">
-              Currently calculating work hours at{' '}
-              <strong className="text-zinc-900 dark:text-white">
-                {state.settings.currency}
-                {hourlyWage}/hr
-              </strong>
-              . Set your triggers &amp; regret baseline in Patterns, or adjust your wage in Settings.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
+      {/* Up-front Hourly Wage Question (shown until confirmed or skipped) */}
+      {!state.settings.hourlyWageConfirmed && (
+        <div className="bg-stone-100/95 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 rounded-3xl p-4 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="text-xs text-zinc-900 dark:text-zinc-100 space-y-0.5">
+              <label htmlFor="onboarding-hourly-wage" className="block font-extrabold">
+                What do you earn per hour, after tax?
+              </label>
+              <p className="text-stone-600 dark:text-zinc-400">
+                Used to turn every price into hours of your working life.
+              </p>
+            </div>
             <button
               type="button"
               onClick={onOpenPatterns}
-              className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 transition"
+              className="text-xs font-bold text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white underline shrink-0"
             >
-              Set My Patterns
-            </button>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-stone-200 dark:border-zinc-700 text-xs font-bold hover:opacity-90 transition"
-            >
-              Settings
-            </button>
-            <button
-              type="button"
-              aria-label="Dismiss welcome banner"
-              onClick={onDismissOnboarding}
-              className="p-1.5 rounded-lg text-stone-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition"
-            >
-              <Icon name="x" className="w-4 h-4" />
+              Set my Patterns
             </button>
           </div>
+          <form onSubmit={handleSaveWagePrompt} className="flex flex-wrap items-center gap-2">
+            <div className="relative flex items-center">
+              <span className="absolute left-3 text-xs font-bold text-stone-500 dark:text-zinc-400">
+                {state.settings.currency}
+              </span>
+              <input
+                id="onboarding-hourly-wage"
+                type="number"
+                inputMode="decimal"
+                min="1"
+                step="0.5"
+                value={wagePromptDraft}
+                onChange={(e) => setWagePromptDraft(e.target.value)}
+                aria-label="Hourly wage after tax"
+                className="w-28 pl-7 pr-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-3.5 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 transition"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => onConfirmHourlyWage?.(hourlyWage, { skipped: true })}
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 border border-stone-200 dark:border-zinc-700 text-xs font-semibold hover:bg-stone-50 dark:hover:bg-zinc-700 transition"
+            >
+              Skip for now
+            </button>
+          </form>
         </div>
       )}
 
