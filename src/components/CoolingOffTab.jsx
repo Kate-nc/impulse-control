@@ -451,7 +451,7 @@ export function CoolingOffTab({
                         <button
                           type="button"
                           onClick={() => onExtend(item.id, 24)}
-                          className="min-h-[44px] px-3 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-ink text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-ink text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                         >
                           +24h
                         </button>
@@ -463,9 +463,9 @@ export function CoolingOffTab({
                           }}
                           title="Download a .ics calendar reminder for when this wait ends"
                           aria-label={`Download calendar reminder for ${item.name}`}
-                          className="min-h-[44px] px-3 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-ink text-[14px] font-bold transition inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-ink text-[13px] font-bold transition inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                         >
-                          <Icon name="calendar" className="w-4 h-4" />
+                          <Icon name="calendar" className="w-4 h-4 shrink-0" />
                           <span>Remind</span>
                         </button>
                         {item.url && (
@@ -473,10 +473,10 @@ export function CoolingOffTab({
                             href={item.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="min-h-[44px] px-3 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-moss text-[14px] font-bold transition inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                            className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-moss text-[13px] font-bold transition inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                           >
                             <span>Link</span>
-                            <Icon name="externalLink" className="w-4 h-4" />
+                            <Icon name="externalLink" className="w-4 h-4 shrink-0" />
                           </a>
                         )}
                         <button
@@ -484,9 +484,9 @@ export function CoolingOffTab({
                           onClick={() => startEdit(item)}
                           title="Edit item details"
                           aria-label={`Edit ${item.name}`}
-                          className="min-h-[44px] px-3 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-soft hover:text-ink text-[14px] font-semibold transition inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-soft hover:text-ink text-[13px] font-semibold transition inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                         >
-                          <Icon name="edit" className="w-4 h-4" />
+                          <Icon name="edit" className="w-4 h-4 shrink-0" />
                           <span>Edit</span>
                         </button>
                         <button
@@ -494,9 +494,9 @@ export function CoolingOffTab({
                           onClick={() => onDiscard(item)}
                           title="Discard without logging to Kept"
                           aria-label={`Discard ${item.name} without logging`}
-                          className="min-h-[44px] px-3 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-clay text-soft hover:text-clay text-[14px] font-semibold transition inline-flex items-center gap-1.5 ml-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
+                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-clay text-soft hover:text-clay text-[13px] font-semibold transition inline-flex items-center gap-1 ml-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
                         >
-                          <Icon name="trash" className="w-4 h-4" />
+                          <Icon name="trash" className="w-4 h-4 shrink-0" />
                           <span>Discard</span>
                         </button>
                       </div>

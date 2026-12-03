@@ -54,6 +54,7 @@ import {
   formatCountdown,
   formatHours,
   formatMoney,
+  formatReadyTime,
   normalizeSafeUrl
 } from '../src/utils/format.js';
 import {
@@ -81,6 +82,15 @@ describe('format helpers', () => {
     expect(formatCountdown(-5000)).toBe('Ready to decide!');
     expect(formatCountdown(90 * 1000)).toBe('00h 01m 30s');
     expect(formatCountdown(26 * 3600 * 1000)).toBe('1d 2h 0m');
+  });
+
+  it('formats calm ready times for waiting items', () => {
+    const base = new Date(2026, 11, 1, 10, 0, 0).getTime(); // Tue Dec 1, 2026 10:00 local
+    expect(formatReadyTime(base - 1000, base)).toBe('ready to decide');
+    expect(formatReadyTime(base + 40 * 60 * 1000, base)).toBe('ready in 40 min');
+    expect(formatReadyTime(base + 5 * 3600 * 1000, base)).toMatch(/^ready today, /);
+    expect(formatReadyTime(base + 24 * 3600 * 1000, base)).toMatch(/^ready tomorrow, /);
+    expect(formatReadyTime(base + 72 * 3600 * 1000, base)).toMatch(/^ready [A-Za-z]+, /);
   });
 
   it('normalizes safe URLs and rejects unsafe schemes', () => {

@@ -303,32 +303,35 @@ export function RealityCheckTab({
         )}
 
         {/* Top Item Chip + Verdict Tier + Edit Link */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-surface border border-line text-[14px] font-bold text-ink max-w-full">
-              <span className="truncate">
-                {verdict.snapshot.name} · {formatMoney(verdict.snapshot.price, verdict.snapshot.currency)} ·{' '}
-                {formatHours(verdict.snapshot.hoursWorked)}
-              </span>
-            </span>
-            {tierMeta && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            {tierMeta ? (
               <span
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[13px] font-bold ${tierMeta.badgeClass}`}
               >
                 <Icon name={tierMeta.icon} className="w-3.5 h-3.5 shrink-0" />
                 <span>{tierMeta.label}</span>
               </span>
+            ) : (
+              <span />
             )}
+
+            <button
+              type="button"
+              onClick={onEditVerdictForm}
+              className="min-h-[44px] inline-flex items-center gap-1 px-2 text-[14px] font-bold text-soft hover:text-ink underline underline-offset-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg"
+            >
+              <Icon name="arrowLeft" className="w-4 h-4" />
+              <span>Edit</span>
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onEditVerdictForm}
-            className="min-h-[44px] inline-flex items-center gap-1 px-2 text-[14px] font-bold text-soft hover:text-ink underline underline-offset-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg"
-          >
-            <Icon name="arrowLeft" className="w-4 h-4" />
-            <span>Edit</span>
-          </button>
+          <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-surface border border-line text-[14px] font-bold text-ink max-w-full">
+            <span className="truncate">
+              {verdict.snapshot.name} · {formatMoney(verdict.snapshot.price, verdict.snapshot.currency)} ·{' '}
+              {formatHours(verdict.snapshot.hoursWorked)}
+            </span>
+          </span>
         </div>
 
         {/* Verdict Headline + Quiet Provider Line */}
