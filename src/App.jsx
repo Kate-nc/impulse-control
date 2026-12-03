@@ -84,7 +84,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0F1115' : '#FAF8F5');
+    if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0F1713' : '#E6EDE3');
   }, [isDark]);
 
   // Navigation, Toast, Clock
@@ -180,7 +180,7 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => {
       setToast(null);
       toastTimerRef.current = null;
-    }, action ? 5200 : 3200);
+    }, action ? 7500 : 3500);
   };
 
   const sortedCoolingList = useMemo(() => {
@@ -1385,32 +1385,15 @@ export default function App() {
     }));
   };
 
-  const desktopTabs = [
-    { id: 'check', label: 'Check', icon: 'flame' },
-    {
-      id: 'cooling',
-      label: `Waiting (${state.coolingList.length})`,
-      icon: 'clock',
-      readyCount: readyCoolingCount
-    },
-    { id: 'owned', label: `Owned (${state.inventory.length})`, icon: 'box' },
-    { id: 'patterns', label: 'Patterns', icon: 'compass' },
-    {
-      id: 'stats',
-      label: 'Kept',
-      icon: 'piggy',
-      alertCount: pendingRegretCheckIns.length
-    }
-  ];
-
-  const mobileTabs = [
-    { id: 'check', label: 'Check', icon: 'flame' },
+  const navTabs = [
+    { id: 'check', label: 'Check', icon: 'drop' },
     {
       id: 'cooling',
       label: 'Waiting',
-      icon: 'clock',
-      badge: state.coolingList.length,
-      readyCount: readyCoolingCount
+      icon: 'sprout',
+      badge: readyCoolingCount,
+      badgeTone: 'leaf',
+      badgeTitle: `${readyCoolingCount} ready to decide`
     },
     { id: 'owned', label: 'Owned', icon: 'box' },
     { id: 'patterns', label: 'Patterns', icon: 'compass' },
@@ -1419,9 +1402,16 @@ export default function App() {
       label: 'Kept',
       icon: 'piggy',
       badge: pendingRegretCheckIns.length,
-      badgeTone: 'amber'
+      badgeTone: 'apricot',
+      badgeTitle: `${pendingRegretCheckIns.length} overdue 30-day check-in${pendingRegretCheckIns.length === 1 ? '' : 's'}`
     }
   ];
+
+  const settingsLabel = hasAnyApiKey
+    ? `Settings — ${activeProviderMeta?.name || 'AI'} live (${activeModel})${
+        configuredProviders.length > 1 && state.settings.autoFailover ? ', auto-failover ready' : ''
+      }`
+    : 'Settings';
 
   const activeCheckInEntry = useMemo(() => {
     if (!checkInModalState?.entryId) return null;
@@ -1440,133 +1430,111 @@ export default function App() {
   }, [checkInModalState]);
 
   return (
-    <div className="min-h-screen flex flex-col pb-24 md:pb-12 text-zinc-900 dark:text-zinc-100">
+    <div className="min-h-screen flex flex-col pb-24 md:pb-12 bg-ground text-ink">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-[#FAF8F5]/90 dark:bg-[#0F1115]/90 backdrop-blur-md border-b border-stone-200/80 dark:border-zinc-800">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 shrink-0 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center font-extrabold text-lg shadow-sm">
-              H.
-            </div>
-            <div className="truncate">
-              <h1 className="font-extrabold text-lg tracking-tight leading-none text-zinc-900 dark:text-white">
-                Hold On.
-              </h1>
-              <p className="text-[11px] font-medium text-stone-600 dark:text-zinc-400 mt-0.5 truncate">
-                Think before you buy
-              </p>
-            </div>
+      <header className="sticky top-0 z-30 bg-ground/95 backdrop-blur-md border-b border-line">
+        <div className="max-w-3xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              aria-hidden="true"
+              className="w-7 h-7 rounded-full border border-line bg-surface flex items-center justify-center text-moss shrink-0"
+            >
+              <Icon name="breath" className="w-4 h-4" />
+            </span>
+            <h1 className="font-display text-[22px] sm:text-2xl text-ink whitespace-nowrap">
+              Hold on.
+            </h1>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('stats')}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface border border-line text-moss text-[14px] font-bold hover:border-moss transition whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
             >
-              <Icon name="piggy" className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>{formatMoney(allTimeSaved, state.settings.currency)} kept</span>
-            </button>
-
-            {hasAnyApiKey && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('settings')}
-                title={`${activeProviderMeta?.name || 'AI'} Live (${activeModel})${
-                  configuredProviders.length > 1 && state.settings.autoFailover
-                    ? ' • Auto-failover ready'
-                    : ''
-                }`}
-                aria-label={`${activeProviderMeta?.name || 'AI'} Live — open Settings`}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100"
-              >
-                <Icon name="sparkles" className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{`${activeProviderMeta?.shortName || 'AI'} Live`}</span>
-                <span className="sm:hidden">{activeProviderMeta?.shortName || 'AI'}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => updateSettings({ theme: isDark ? 'light' : 'dark' })}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="p-2 rounded-full border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
-            >
-              <Icon name={isDark ? 'sun' : 'moon'} className="w-3.5 h-3.5" />
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab(activeTab === 'settings' ? 'check' : 'settings')}
-              aria-label="Open Settings"
+              aria-label={settingsLabel}
               aria-pressed={activeTab === 'settings'}
-              title="Settings"
-              className={`p-2 rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
+              title={settingsLabel}
+              className={`min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-ground ${
                 activeTab === 'settings'
-                  ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                  : 'border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800'
+                  ? 'bg-moss text-moss-ink border-moss'
+                  : 'bg-surface text-ink border-line hover:border-moss'
               }`}
             >
-              <Icon name="settings" className="w-3.5 h-3.5" />
+              <Icon name="settings" className="w-5 h-5" />
             </button>
           </div>
         </div>
 
         {/* Desktop Navigation Tabs */}
-        <nav className="hidden md:block max-w-3xl mx-auto px-4 pb-2.5" aria-label="Main navigation">
+        <nav className="hidden md:block max-w-3xl mx-auto px-4 pb-3" aria-label="Main navigation">
           <div
             role="tablist"
-            className="grid grid-cols-5 gap-1.5 bg-stone-200/70 dark:bg-zinc-900 p-1 rounded-2xl border border-transparent dark:border-zinc-800"
+            className="grid grid-cols-5 gap-1.5 bg-surface p-1.5 rounded-2xl border border-line"
           >
-            {desktopTabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`relative flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
-                  activeTab === tab.id
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                    : 'text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
-                }`}
-              >
-                <Icon name={tab.icon} className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
-                {tab.readyCount > 0 && (
-                  <span
-                    title={`${tab.readyCount} ready to decide`}
-                    className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
-                  />
-                )}
-                {tab.alertCount > 0 && (
-                  <span
-                    title={`${tab.alertCount} overdue 30-day check-in${tab.alertCount === 1 ? '' : 's'}`}
-                    className="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-extrabold shrink-0"
-                  >
-                    {tab.alertCount}
-                  </span>
-                )}
-              </button>
-            ))}
+            {navTabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative min-h-[44px] flex items-center justify-center gap-2 py-2 px-3 rounded-[14px] text-[14px] font-bold whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+                    isActive
+                      ? 'bg-moss text-moss-ink'
+                      : 'text-soft hover:text-ink hover:bg-ground/60'
+                  }`}
+                >
+                  <Icon name={tab.icon} className="w-5 h-5 shrink-0" />
+                  <span>{tab.label}</span>
+                  {tab.badge > 0 && (
+                    <span
+                      title={tab.badgeTitle}
+                      style={
+                        tab.badgeTone === 'leaf'
+                          ? { backgroundColor: 'color-mix(in srgb, var(--leaf) 22%, var(--surface))' }
+                          : undefined
+                      }
+                      className={`inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full text-[13px] font-extrabold leading-none shrink-0 ${
+                        tab.badgeTone === 'apricot'
+                          ? 'bg-apricot text-apricot-ink'
+                          : 'border border-leaf text-moss'
+                      }`}
+                    >
+                      {tab.badge > 99 ? '99+' : tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </nav>
       </header>
 
-      {/* Toast Notification */}
+      {/* Bottom Snackbar Toast */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] px-4 py-2.5 rounded-full shadow-lg text-xs font-bold flex items-center gap-2.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border border-zinc-700 dark:border-zinc-300"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-50 md:w-auto max-w-lg md:max-w-xl mx-auto px-4 py-2.5 rounded-[16px] text-[14px] font-semibold flex items-center justify-between gap-3 bg-ink text-ground border border-line"
         >
-          <span
-            className={`w-2 h-2 rounded-full shrink-0 ${
-              toast.tone === 'emerald' ? 'bg-emerald-400' : toast.tone === 'rose' ? 'bg-rose-400' : 'bg-amber-400'
-            }`}
-          />
-          <span className="truncate">{toast.msg}</span>
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span
+              aria-hidden="true"
+              className={`w-2.5 h-2.5 rounded-full shrink-0 mt-1.5 ${
+                toast.tone === 'emerald' ? 'bg-leaf' : toast.tone === 'rose' ? 'bg-clay' : 'bg-apricot'
+              }`}
+            />
+            <span className="break-words leading-snug">{toast.msg}</span>
+          </div>
           {toast.action && (
             <button
               type="button"
@@ -1574,7 +1542,7 @@ export default function App() {
                 toast.action.onClick();
                 setToast(null);
               }}
-              className="shrink-0 px-2.5 py-1 rounded-full bg-white/15 dark:bg-zinc-900/15 hover:bg-white/25 dark:hover:bg-zinc-900/25 underline transition"
+              className="shrink-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-ground/15 hover:bg-ground/25 text-ground text-[14px] font-bold underline underline-offset-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot"
             >
               {toast.action.label}
             </button>
@@ -1583,7 +1551,7 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 pt-6 space-y-6">
+      <main className="flex-1 max-w-3xl w-full mx-auto px-4 pt-5 space-y-5">
         {activeTab === 'check' && (
           <RealityCheckTab
             state={state}
@@ -1666,13 +1634,13 @@ export default function App() {
         {activeTab === 'cooling' && (
           <>
             {recentPurchaseBanner && (
-              <div className="bg-stone-100/95 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs space-y-0.5 min-w-0">
-                  <div className="font-extrabold text-zinc-900 dark:text-white">
+              <div className="bg-surface border border-line rounded-[20px] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-[14px] space-y-0.5 min-w-0">
+                  <div className="font-bold text-ink">
                     Logged “{recentPurchaseBanner.name}” — 30-day check-in scheduled
                   </div>
-                  <p className="text-stone-600 dark:text-zinc-400">
-                    Hold On. will ask how it’s actually going in 30 days. Want a calendar nudge or to add it to Owned?
+                  <p className="text-soft">
+                    Hold on. will ask how it’s actually going in 30 days. Want a calendar nudge or to add it to Owned?
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1682,16 +1650,16 @@ export default function App() {
                       downloadThirtyDayCheckInIcs(recentPurchaseBanner, state.settings.currency);
                       showToast('Day-30 check-in calendar reminder (.ics) downloaded!', 'emerald');
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold flex items-center gap-1.5 hover:opacity-90 transition"
+                    className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface border border-line text-ink text-[14px] font-bold flex items-center gap-1.5 hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                   >
-                    <Icon name="calendar" className="w-3.5 h-3.5" />
+                    <Icon name="calendar" className="w-4 h-4" />
                     <span>Day-30 Reminder (.ics)</span>
                   </button>
                   {!state.inventory.some((i) => i.name.toLowerCase() === recentPurchaseBanner.name.toLowerCase()) && (
                     <button
                       type="button"
                       onClick={() => addInventoryItem(recentPurchaseBanner.name, recentPurchaseBanner.category)}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                      className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-moss text-moss-ink text-[14px] font-bold hover:opacity-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                     >
                       + Add to Owned
                     </button>
@@ -1700,7 +1668,7 @@ export default function App() {
                     type="button"
                     aria-label="Dismiss post-purchase strip"
                     onClick={() => setRecentPurchaseBanner(null)}
-                    className="p-1.5 rounded-lg text-stone-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition"
+                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-soft hover:text-ink transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                   >
                     <Icon name="x" className="w-4 h-4" />
                   </button>
@@ -1826,39 +1794,46 @@ export default function App() {
       {/* Mobile Sticky Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-t border-stone-200 dark:border-zinc-800 px-2 pt-1.5 safe-bottom-nav"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line px-1.5 pt-1.5 safe-bottom-nav"
       >
-        <div role="tablist" className="grid grid-cols-5 gap-1">
-          {mobileTabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-                activeTab === tab.id
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-stone-600 dark:text-zinc-400'
-              }`}
-            >
-              <Icon name={tab.icon} className="w-5 h-5" />
-              <span className="text-[10px] font-bold mt-0.5 truncate max-w-full">{tab.label}</span>
-              {tab.badge > 0 && (
-                <span
-                  className={`absolute top-1 right-2 min-w-[18px] h-[18px] px-1 rounded-full text-white text-[9px] font-extrabold flex items-center justify-center ${
-                    tab.badgeTone === 'amber'
-                      ? 'bg-amber-500'
-                      : tab.readyCount > 0
-                        ? 'bg-emerald-600'
-                        : 'bg-rose-600'
-                  }`}
-                >
-                  {tab.badge > 99 ? '99+' : tab.badge}
+        <div role="tablist" className="grid grid-cols-5 gap-0.5">
+          {navTabs.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative min-h-[52px] flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
+                  isActive ? 'text-moss' : 'text-soft hover:text-ink'
+                }`}
+              >
+                <Icon name={tab.icon} className="w-6 h-6 shrink-0" />
+                <span className="text-[13px] font-bold mt-0.5 leading-tight truncate max-w-full">
+                  {tab.label}
                 </span>
-              )}
-            </button>
-          ))}
+                {tab.badge > 0 && (
+                  <span
+                    title={tab.badgeTitle}
+                    style={
+                      tab.badgeTone === 'leaf'
+                        ? { backgroundColor: 'color-mix(in srgb, var(--leaf) 22%, var(--surface))' }
+                        : undefined
+                    }
+                    className={`absolute top-0.5 right-1.5 min-w-[20px] h-[20px] px-1 rounded-full text-[13px] font-extrabold leading-none flex items-center justify-center ${
+                      tab.badgeTone === 'apricot'
+                        ? 'bg-apricot text-apricot-ink'
+                        : 'border border-leaf text-moss'
+                    }`}
+                  >
+                    {tab.badge > 99 ? '99+' : tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </nav>
     </div>
