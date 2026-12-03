@@ -1,11 +1,22 @@
-const CACHE_NAME = 'holdon-static-v3';
+const CACHE_NAME = 'holdon-static-v4';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
       .then((cache) =>
-        cache.addAll(['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png'])
+        cache.addAll([
+          './',
+          './index.html',
+          './manifest.json',
+          './icon.svg',
+          './icon-192.png',
+          './icon-512.png',
+          './fonts/fraunces-600-latin.woff2',
+          './fonts/fraunces-600-latin-ext.woff2',
+          './fonts/nunito-sans-latin.woff2',
+          './fonts/nunito-sans-latin-ext.woff2'
+        ])
       )
       .catch(() => {})
   );
