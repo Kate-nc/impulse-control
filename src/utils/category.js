@@ -18,6 +18,11 @@ const GENERIC_TOKENS = new Set([
 
 // Explicit category mapping for SMART_ASSOCIATIONS triggers that span categories
 const SMART_TRIGGER_CATEGORY_OVERRIDES = {
+  book: 'Books & Media',
+  kindle: 'Books & Media',
+  'e-reader': 'Books & Media',
+  streaming: 'Books & Media',
+  library: 'Books & Media',
   sketchbook: 'Hobbies & Fitness',
   marker: 'Hobbies & Fitness',
   switch: 'Tech & Desk',
