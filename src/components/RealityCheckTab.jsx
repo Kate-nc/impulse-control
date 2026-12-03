@@ -17,35 +17,38 @@ const TRIGGER_CARD_META = {
 const VERDICT_TIER_STYLES = {
   skip: {
     label: 'Let it pass',
-    badgeClass: 'bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800',
+    badgeClass: 'bg-moss text-moss-ink border border-moss',
     icon: 'drop'
   },
   pause: {
     label: 'Wait first',
-    badgeClass: 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800',
-    icon: 'clock'
+    badgeClass: 'bg-apricot text-apricot-ink border border-apricot',
+    icon: 'sprout'
   },
   reasonable: {
     label: 'Fair buy',
-    badgeClass: 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800',
+    badgeClass: 'bg-surface text-ink border border-line',
     icon: 'check'
   }
 };
 
-const MATCH_TYPE_STYLES = {
-  combo: {
-    label: 'DIY Combo',
-    badgeClass: 'bg-amber-100/90 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200'
-  },
-  repurpose: {
-    label: 'Repurpose',
-    badgeClass: 'bg-sky-100/90 dark:bg-sky-950/70 text-sky-900 dark:text-sky-200'
-  },
-  duplicate: {
-    label: 'Already Own',
-    badgeClass: 'bg-stone-200/80 dark:bg-zinc-700/80 text-stone-700 dark:text-zinc-200'
-  }
+const MATCH_TYPE_LABELS = {
+  combo: 'DIY Combo',
+  repurpose: 'Repurpose',
+  duplicate: 'Already Own'
 };
+
+const WAIT_LENGTH_OPTIONS = [
+  { label: '24h', hrs: 24 },
+  { label: '3 days', hrs: 72 },
+  { label: '7 days', hrs: 168 }
+];
+
+function formatWaitDuration(hrs) {
+  if (hrs === 168) return '7 days';
+  if (hrs === 72) return '3 days';
+  return `${hrs}h`;
+}
 
 function getTriggerActionHeading(verdictTier, trigger, currency) {
   if (verdictTier === 'reasonable') return 'Checkout Guardrail';
@@ -71,6 +74,9 @@ export function RealityCheckTab({
   isAnalyzing,
   verdict,
   verdictRef,
+  keptMoment,
+  onDismissKeptMoment,
+  onEditVerdictForm,
   alternativesChat,
   onSendAlternativesMessage,
   onCancelAlternativesChat,
@@ -94,16 +100,26 @@ export function RealityCheckTab({
   const [wagePromptDraft, setWagePromptDraft] = useState(String(hourlyWage));
   const [editingInlineWage, setEditingInlineWage] = useState(false);
   const [step1Error, setStep1Error] = useState('');
+  const [talkItThroughOpen, setTalkItThroughOpen] = useState(false);
 
   const step = form.checkStep || 1;
   const setStep = form.setCheckStep || (() => {});
   const stepHeadingRef = useRef(null);
   const hasMountedStepRef = useRef(false);
 
+  const chatMessagesCount = alternativesChat?.messages?.length || 0;
+
   useEffect(() => {
     setQuickOwnedDraft('');
     setAddedOwnedNames([]);
+    setTalkItThroughOpen(chatMessagesCount > 0);
   }, [verdict]);
+
+  useEffect(() => {
+    if (chatMessagesCount > 0) {
+      setTalkItThroughOpen(true);
+    }
+  }, [chatMessagesCount]);
 
   useEffect(() => {
     setWagePromptDraft(String(hourlyWage));
@@ -114,7 +130,9 @@ export function RealityCheckTab({
       hasMountedStepRef.current = true;
       return;
     }
-    stepHeadingRef.current?.focus();
+    if (!verdict && !isAnalyzing && !keptMoment) {
+      stepHeadingRef.current?.focus();
+    }
   }, [step]);
 
   const numericPrice = Math.max(0, parseFloat(form.itemPrice) || 0);
@@ -126,16 +144,11 @@ export function RealityCheckTab({
   const hasProfile = hasAnyProfileData(state.profile);
 
   const tierMeta = verdict ? VERDICT_TIER_STYLES[verdict.verdictTier] || VERDICT_TIER_STYLES.pause : null;
-  const pauseLabel =
-    verdict?.verdictTier === 'pause' && verdict?.recommendedPauseHours
-      ? `Wait first · ${
-          verdict.recommendedPauseHours === 168
-            ? '7 days'
-            : verdict.recommendedPauseHours === 72
-              ? '3 days'
-              : `${verdict.recommendedPauseHours}h`
-        }`
-      : tierMeta?.label;
+  const recommendedWaitHours =
+    verdict?.recommendedPauseHours && [24, 72, 168].includes(verdict.recommendedPauseHours)
+      ? verdict.recommendedPauseHours
+      : 72;
+  const recommendedWaitLabel = formatWaitDuration(recommendedWaitHours);
 
   const handleQuickAddOwned = (e) => {
     e.preventDefault();
@@ -189,6 +202,477 @@ export function RealityCheckTab({
       .slice(0, 4)
       .map((name) => ({ name, alreadyOwned: ownedSet.has(name.toLowerCase()) }));
   })();
+
+  const ownedMatches = Array.isArray(verdict?.ownedMatches) ? verdict.ownedMatches : [];
+  const firstOwnedMatch = ownedMatches[0] || null;
+  const remainingOwnedMatches = ownedMatches.slice(1);
+  const verdictBudgetAfter =
+    verdict?.snapshot && monthlyBudget > 0
+      ? monthlyBudget - thisMonthSpent - (verdict.snapshot.price || 0)
+      : null;
+  const verdictBudgetUsedPct =
+    monthlyBudget > 0 ? Math.min(100, (thisMonthSpent / monthlyBudget) * 100) : 0;
+
+  // Kept Moment Celebration (brief, non-blocking, tap to skip)
+  if (keptMoment) {
+    return (
+      <button
+        type="button"
+        onClick={onDismissKeptMoment}
+        aria-label={`Kept ${formatMoney(keptMoment.price, keptMoment.currency)}, ${formatHours(keptMoment.hoursWorked)} of your life. Tap to continue.`}
+        className="w-full min-h-[62vh] bg-surface border border-line rounded-[20px] p-8 flex flex-col items-center justify-center text-center space-y-5 animate-fadeIn cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+      >
+        <div className="relative w-32 h-32 grid place-items-center">
+          <svg viewBox="0 0 112 112" className="w-32 h-32" aria-hidden="true">
+            <circle cx="56" cy="56" r="46" fill="none" stroke="var(--line)" strokeWidth="6" />
+            <circle
+              cx="56"
+              cy="56"
+              r="46"
+              fill="none"
+              stroke="var(--leaf)"
+              strokeWidth="6"
+              strokeLinecap="round"
+              strokeDasharray="289"
+              style={{ '--ring-circumference': 289 }}
+              transform="rotate(-90 56 56)"
+              className="animate-kept-ring"
+            />
+            <g className="animate-kept-sprout">
+              <path d="M56 76V48" stroke="var(--moss)" strokeWidth="3.5" strokeLinecap="round" />
+              <path d="M56 52c0-10 8-15 16-15 0 10-8 15-16 15z" fill="var(--leaf)" />
+              <path d="M56 57c0-8-6-13-14-13 0 8 6 13 14 13z" fill="var(--leaf)" />
+              <circle cx="56" cy="34" r="4.5" fill="var(--apricot)" />
+            </g>
+          </svg>
+        </div>
+
+        <div className="space-y-1.5">
+          <h2 className="font-display text-[34px] sm:text-[40px] text-ink">
+            Kept {formatMoney(keptMoment.price, keptMoment.currency)}
+          </h2>
+          <p className="text-[16px] font-semibold text-soft">
+            {formatHours(keptMoment.hoursWorked)} of your life
+          </p>
+        </div>
+
+        <span className="text-[13px] font-semibold text-soft">Tap anywhere to continue</span>
+      </button>
+    );
+  }
+
+  // Verdict View (one-screen top + sticky decision bar + "Talk it through" disclosure)
+  if (verdict && verdict.snapshot) {
+    const firstMatchItems = firstOwnedMatch
+      ? Array.isArray(firstOwnedMatch.items) && firstOwnedMatch.items.length > 0
+        ? firstOwnedMatch.items
+        : firstOwnedMatch.item
+          ? [firstOwnedMatch.item]
+          : []
+      : [];
+    const firstMatchTypeLabel = firstOwnedMatch ? MATCH_TYPE_LABELS[firstOwnedMatch.matchType] || null : null;
+
+    return (
+      <div ref={verdictRef} className="space-y-4 animate-fadeIn scroll-mt-20">
+        {/* API Error Notice stays outside the disclosure */}
+        {verdict.apiError && (
+          <div
+            role="alert"
+            className="bg-surface border border-clay rounded-[20px] p-4 text-[14px] space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-bold text-clay">
+                <Icon name="alert" className="w-5 h-5 shrink-0" />
+                <span>
+                  {verdict.apiError.providerName || 'AI'} API error
+                  {verdict.apiError.status ? ` (HTTP ${verdict.apiError.status})` : ''}
+                  {verdict.apiError.model ? ` · ${verdict.apiError.model}` : ''}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="min-h-[44px] px-3.5 py-2 rounded-[14px] bg-clay text-clay-ink text-[14px] font-bold hover:opacity-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
+              >
+                Open Settings
+              </button>
+            </div>
+            <p className="font-mono text-[13px] text-ink break-words">{verdict.apiError.message}</p>
+            {verdict.apiError.hint && <p className="text-[14px] text-soft">{verdict.apiError.hint}</p>}
+          </div>
+        )}
+
+        {/* Top Item Chip + Verdict Tier + Edit Link */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-surface border border-line text-[14px] font-bold text-ink max-w-full">
+              <span className="truncate">
+                {verdict.snapshot.name} · {formatMoney(verdict.snapshot.price, verdict.snapshot.currency)} ·{' '}
+                {formatHours(verdict.snapshot.hoursWorked)}
+              </span>
+            </span>
+            {tierMeta && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[13px] font-bold ${tierMeta.badgeClass}`}
+              >
+                <Icon name={tierMeta.icon} className="w-3.5 h-3.5 shrink-0" />
+                <span>{tierMeta.label}</span>
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onEditVerdictForm}
+            className="min-h-[44px] inline-flex items-center gap-1 px-2 text-[14px] font-bold text-soft hover:text-ink underline underline-offset-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg"
+          >
+            <Icon name="arrowLeft" className="w-4 h-4" />
+            <span>Edit</span>
+          </button>
+        </div>
+
+        {/* Verdict Headline + Quiet Provider Line */}
+        <div className="space-y-1.5">
+          <h2 className="font-display text-[32px] sm:text-[38px] text-ink leading-[1.08]">
+            {verdict.headline}
+          </h2>
+          <div className="text-[13px] font-semibold text-soft">
+            {verdict.isOfflineFallback ? (
+              verdict.apiError ? (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="underline hover:text-ink transition"
+                >
+                  AI unavailable · used built-in coach
+                </button>
+              ) : (
+                <span>Built-in coach</span>
+              )
+            ) : (
+              <span>
+                {AI_PROVIDERS[verdict.providerUsed]?.shortName || activeProviderName} ·{' '}
+                {verdict.modelUsed || activeModel}
+                {verdict.failedOverFrom ? ' (auto-failover)' : ''}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Reality Check Reason */}
+        {verdict.realityCheck && (
+          <p className="text-[16px] text-soft leading-relaxed">{verdict.realityCheck}</p>
+        )}
+
+        {/* First Owned Match Card */}
+        {firstOwnedMatch && (
+          <div className="bg-surface border border-line rounded-[20px] p-4 space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {firstMatchItems.map((ownedName, itemIdx) => (
+                <span key={`${ownedName}-${itemIdx}`} className="inline-flex items-center gap-1.5">
+                  {itemIdx > 0 && <span className="text-[14px] font-bold text-soft">+</span>}
+                  <span
+                    style={{ backgroundColor: 'color-mix(in srgb, var(--leaf) 20%, var(--surface))' }}
+                    className="inline-flex px-2.5 py-1 rounded-[10px] text-moss text-[14px] font-extrabold"
+                  >
+                    {ownedName}
+                  </span>
+                </span>
+              ))}
+              {firstMatchTypeLabel && (
+                <span className="ml-auto text-[13px] font-bold text-soft">{firstMatchTypeLabel}</span>
+              )}
+            </div>
+            {firstOwnedMatch.howToUse && (
+              <p className="text-[15px] text-soft leading-snug">{firstOwnedMatch.howToUse}</p>
+            )}
+          </div>
+        )}
+
+        {/* Monthly Budget Bar (when budget is set) */}
+        {monthlyBudget > 0 && verdictBudgetAfter !== null && (
+          <div className="bg-surface border border-line rounded-[20px] p-4 space-y-2">
+            <div className="text-[15px] font-bold text-ink">Fun money this month</div>
+            <div className="w-full h-2.5 rounded-full bg-line overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  verdictBudgetAfter < 0 ? 'bg-clay' : 'bg-apricot'
+                }`}
+                style={{ width: `${verdictBudgetUsedPct}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap justify-between gap-2 text-[14px] text-soft">
+              <span>
+                {formatMoney(thisMonthSpent, verdict.snapshot.currency)} of{' '}
+                {formatMoney(monthlyBudget, verdict.snapshot.currency)} used
+              </span>
+              <span className={verdictBudgetAfter < 0 ? 'font-bold text-clay' : 'font-semibold text-ink'}>
+                {verdictBudgetAfter < 0
+                  ? `this puts you ${formatMoney(Math.abs(verdictBudgetAfter), verdict.snapshot.currency)} over`
+                  : `leaves ${formatMoney(verdictBudgetAfter, verdict.snapshot.currency)}`}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* "Talk it through" Disclosure */}
+        <div className="space-y-3">
+          <button
+            type="button"
+            aria-expanded={talkItThroughOpen}
+            onClick={() => setTalkItThroughOpen((prev) => !prev)}
+            className="min-h-[44px] inline-flex items-center gap-1.5 text-[15px] font-bold text-moss underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg px-1 -ml-1"
+          >
+            <span>Talk it through · alternatives, forecast &amp; chat</span>
+            <Icon
+              name="chevronDown"
+              className={`w-4 h-4 transition-transform ${talkItThroughOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {talkItThroughOpen && (
+            <div className="space-y-3.5 animate-fadeIn">
+              {/* Remaining Owned Matches */}
+              {remainingOwnedMatches.length > 0 && (
+                <div className="bg-surface border border-line rounded-[20px] p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
+                    <Icon name="box" className="w-5 h-5 text-moss shrink-0" />
+                    <span>More from Owned</span>
+                  </div>
+                  <ul className="space-y-2.5">
+                    {remainingOwnedMatches.map((match, idx) => {
+                      const matchItems =
+                        Array.isArray(match.items) && match.items.length > 0
+                          ? match.items
+                          : match.item
+                            ? [match.item]
+                            : [];
+                      const typeLabel = MATCH_TYPE_LABELS[match.matchType] || null;
+                      return (
+                        <li
+                          key={`${match.item || idx}-${idx}`}
+                          className="rounded-[16px] bg-ground/45 border border-line p-3 space-y-1.5"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {matchItems.map((ownedName, itemIdx) => (
+                              <span key={`${ownedName}-${itemIdx}`} className="inline-flex items-center gap-1.5">
+                                {itemIdx > 0 && <span className="text-[14px] font-bold text-soft">+</span>}
+                                <span
+                                  style={{ backgroundColor: 'color-mix(in srgb, var(--leaf) 20%, var(--surface))' }}
+                                  className="inline-flex px-2.5 py-0.5 rounded-[10px] text-moss text-[14px] font-extrabold"
+                                >
+                                  {ownedName}
+                                </span>
+                              </span>
+                            ))}
+                            {typeLabel && (
+                              <span className="ml-auto text-[13px] font-bold text-soft">{typeLabel}</span>
+                            )}
+                          </div>
+                          {match.howToUse && (
+                            <p className="text-[14px] text-soft leading-snug">{match.howToUse}</p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              {/* Check what you already own (Quick-add + starter chips + re-check) */}
+              {ownedMatches.length === 0 && verdict.inventoryPrompt && (
+                <div className="bg-surface border border-dashed border-line rounded-[20px] p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
+                    <Icon name="box" className="w-5 h-5 text-moss shrink-0" />
+                    <span>Check what you already own</span>
+                  </div>
+                  <p className="text-[14px] text-soft leading-snug">{verdict.inventoryPrompt}</p>
+
+                  {verdictStarterChips.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {verdictStarterChips.map((chip) => (
+                        <button
+                          key={chip.name}
+                          type="button"
+                          disabled={chip.alreadyOwned}
+                          onClick={() => handleQuickAddStarterChip(chip.name)}
+                          className={`min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-semibold border transition inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
+                            chip.alreadyOwned
+                              ? 'bg-ground/40 text-moss border-leaf cursor-default'
+                              : 'bg-surface text-ink border-line hover:border-moss'
+                          }`}
+                        >
+                          <Icon name={chip.alreadyOwned ? 'check' : 'plus'} className="w-4 h-4" />
+                          <span>{chip.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleQuickAddOwned} className="flex flex-col sm:flex-row gap-2">
+                    <label htmlFor="verdict-quick-owned" className="sr-only">
+                      Add a similar item you already own
+                    </label>
+                    <input
+                      id="verdict-quick-owned"
+                      type="text"
+                      value={quickOwnedDraft}
+                      onChange={(e) => setQuickOwnedDraft(e.target.value)}
+                      placeholder={`Add something you own to ${verdict.snapshot.category}...`}
+                      className="flex-1 min-h-[46px] px-3.5 py-2 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!quickOwnedDraft.trim()}
+                      className="min-h-[46px] px-4 py-2 rounded-[16px] bg-moss text-moss-ink hover:opacity-95 disabled:opacity-40 text-[14px] font-bold transition inline-flex items-center justify-center gap-1.5 shrink-0"
+                    >
+                      <Icon name="plus" className="w-4 h-4" />
+                      <span>Add to Owned</span>
+                    </button>
+                  </form>
+
+                  {addedOwnedNames.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <p className="text-[14px] font-semibold text-moss">
+                        Added to Owned: {addedOwnedNames.join(', ')}
+                      </p>
+                      {onRecheckVerdict && (
+                        <button
+                          type="button"
+                          disabled={isAnalyzing}
+                          onClick={() => onRecheckVerdict(verdict.snapshot)}
+                          className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-[16px] bg-moss text-moss-ink hover:opacity-95 disabled:opacity-50 text-[14px] font-bold transition"
+                        >
+                          <Icon name="refresh" className="w-4 h-4" />
+                          <span>Re-check with updated inventory</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Free & Lower-Cost Alternatives */}
+              {Array.isArray(verdict.freeAlternatives) && verdict.freeAlternatives.length > 0 && (
+                <div className="bg-surface border border-line rounded-[20px] p-4 space-y-2.5">
+                  <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
+                    <Icon name="lightbulb" className="w-5 h-5 text-moss shrink-0" />
+                    <span>Free &amp; lower-cost alternatives</span>
+                  </div>
+                  <ul className="space-y-1.5 text-[15px] text-soft">
+                    {verdict.freeAlternatives.map((alt, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="text-moss font-bold mt-0.5" aria-hidden="true">
+                          ·
+                        </span>
+                        <span>{alt}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Trigger-Tailored Action */}
+              {verdict.triggerAction && (
+                <div className="bg-surface border border-line rounded-[20px] p-4 space-y-1.5">
+                  <div className="flex items-center gap-2 text-[15px] font-bold text-moss">
+                    <Icon name="wrench" className="w-5 h-5 shrink-0" />
+                    <span>
+                      {getTriggerActionHeading(
+                        verdict.verdictTier,
+                        verdict.snapshot.trigger,
+                        verdict.snapshot.currency
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-[15px] text-ink leading-relaxed">{verdict.triggerAction}</p>
+                </div>
+              )}
+
+              {/* 30-Day Forecast */}
+              {verdict.thirtyDayForecast && (
+                <div className="bg-surface border border-line rounded-[20px] p-4 text-[15px] text-soft leading-relaxed">
+                  <strong className="text-ink">30-day forecast: </strong>
+                  {verdict.thirtyDayForecast}
+                </div>
+              )}
+
+              {/* Alternatives Deep-Dive */}
+              <AlternativesDeepDive
+                verdict={verdict}
+                inventory={state.inventory}
+                profile={state.profile}
+                hasAnyApiKey={hasAnyApiKey}
+                activeProviderName={activeProviderName}
+                messages={alternativesChat?.messages || []}
+                isLoading={Boolean(alternativesChat?.isLoading)}
+                error={alternativesChat?.error || ''}
+                onSendMessage={onSendAlternativesMessage}
+                onCancel={onCancelAlternativesChat}
+                onAddOwnedItem={onAddInventoryItem}
+                onOpenSettings={onOpenSettings}
+                showToast={showToast}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Decision Bar */}
+        <div className="sticky bottom-[calc(4.6rem+env(safe-area-inset-bottom))] md:static z-20 -mx-4 px-4 pt-3 pb-2 bg-ground/95 backdrop-blur-md border-t border-line md:mx-0 md:px-0 md:pt-2 md:pb-0 md:border-t-0 md:bg-transparent space-y-2">
+          <button
+            type="button"
+            onClick={() => onLogDecision('skipped')}
+            className="w-full min-h-[56px] px-5 py-3.5 rounded-[16px] bg-moss text-moss-ink font-extrabold text-[17px] hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
+          >
+            <Icon name="check" className="w-5 h-5 shrink-0" />
+            <span>
+              Let it pass · keep {formatMoney(verdict.snapshot.price, verdict.snapshot.currency)}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            aria-label={
+              verdict.verdictTier === 'pause'
+                ? `Wait ${recommendedWaitLabel} (suggested)`
+                : `Wait ${recommendedWaitLabel}`
+            }
+            onClick={() => onParkVerdict(recommendedWaitHours)}
+            className="w-full min-h-[48px] px-4 py-2.5 rounded-[16px] bg-surface border-[1.5px] border-line text-ink hover:border-moss font-bold text-[15px] transition flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
+          >
+            <span>Wait {recommendedWaitLabel}</span>
+            {verdict.verdictTier === 'pause' && (
+              <span className="px-2.5 py-0.5 rounded-full bg-apricot text-apricot-ink text-[13px] font-extrabold">
+                suggested
+              </span>
+            )}
+          </button>
+
+          <div className="flex flex-wrap items-center justify-center gap-1.5 text-[14px] text-soft">
+            <span>Other lengths:</span>
+            {WAIT_LENGTH_OPTIONS.map((opt) => (
+              <button
+                key={opt.hrs}
+                type="button"
+                onClick={() => onParkVerdict(opt.hrs)}
+                className="min-h-[44px] px-3 py-1.5 rounded-full font-bold text-ink hover:text-moss hover:bg-surface transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onLogDecision('bought')}
+            className="w-full min-h-[44px] py-2 text-[14px] font-bold text-soft hover:text-ink underline underline-offset-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-xl"
+          >
+            I bought it anyway (log honestly)
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -763,327 +1247,6 @@ export function RealityCheckTab({
             </div>
           )}
         </form>
-      )}
-
-      {/* Reality Check Verdict Result */}
-      {verdict && verdict.snapshot && (
-        <div
-          ref={verdictRef}
-          className="bg-white dark:bg-zinc-900 rounded-3xl border-2 border-zinc-900 dark:border-zinc-300 shadow-lg p-5 sm:p-7 space-y-5 animate-fadeIn scroll-mt-24"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-4">
-            <div className="flex flex-wrap items-center gap-2">
-              {tierMeta && (
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold ${tierMeta.badgeClass}`}
-                >
-                  <Icon name={tierMeta.icon} className="w-3 h-3" />
-                  <span>{pauseLabel}</span>
-                </span>
-              )}
-
-              {verdict.isOfflineFallback ? (
-                verdict.apiError ? (
-                  <button
-                    type="button"
-                    onClick={onOpenSettings}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 hover:bg-stone-200 dark:hover:bg-zinc-700 transition"
-                  >
-                    <Icon name="sparkles" className="w-3 h-3" />
-                    <span>AI unavailable · used built-in coach</span>
-                  </button>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
-                    <Icon name="sparkles" className="w-3 h-3" />
-                    <span>Built-in coach</span>
-                  </span>
-                )
-              ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
-                  <Icon name="sparkles" className="w-3 h-3" />
-                  <span>
-                    {AI_PROVIDERS[verdict.providerUsed]?.shortName || activeProviderName} •{' '}
-                    {verdict.modelUsed || activeModel}
-                    {verdict.failedOverFrom ? ' (Auto-failover)' : ''}
-                  </span>
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 text-xs font-bold text-stone-600 dark:text-zinc-400">
-              <span>
-                {verdict.snapshot.name} • {formatMoney(verdict.snapshot.price, verdict.snapshot.currency)} (
-                {formatHours(verdict.snapshot.hoursWorked)})
-              </span>
-            </div>
-          </div>
-
-          {verdict.apiError && (
-            <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-2xl p-3.5 text-xs space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 font-extrabold text-rose-900 dark:text-rose-200">
-                  <Icon name="alert" className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                  <span>
-                    {verdict.apiError.providerName || 'AI'} API Error
-                    {verdict.apiError.status ? ` (HTTP ${verdict.apiError.status})` : ''}
-                    {verdict.apiError.model ? ` • ${verdict.apiError.model}` : ''}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="shrink-0 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition"
-                >
-                  Open Settings
-                </button>
-              </div>
-              <p className="font-mono text-[11px] text-rose-800 dark:text-rose-300 break-words">
-                {verdict.apiError.message}
-              </p>
-              {verdict.apiError.hint && (
-                <p className="text-rose-900/90 dark:text-rose-200/90 leading-relaxed">{verdict.apiError.hint}</p>
-              )}
-            </div>
-          )}
-
-          <div>
-            <h3 className="text-xl font-extrabold text-zinc-900 dark:text-white leading-snug">{verdict.headline}</h3>
-            {verdict.realityCheck && (
-              <p className="mt-2 text-sm text-stone-700 dark:text-zinc-300 leading-relaxed">{verdict.realityCheck}</p>
-            )}
-          </div>
-
-          {/* Owned Inventory Alternatives OR Inline Reflection Prompt */}
-          {Array.isArray(verdict.ownedMatches) && verdict.ownedMatches.length > 0 ? (
-            (() => {
-              const hasDiyAlternative = verdict.ownedMatches.some(
-                (m) => m.matchType === 'combo' || m.matchType === 'repurpose'
-              );
-              return (
-                <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-stone-200/80 dark:border-zinc-700 space-y-3">
-                  <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
-                    <Icon name="box" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>{hasDiyAlternative ? 'Use From Owned' : 'Already in Owned'}</span>
-                  </div>
-                  <ul className="space-y-2.5 text-sm text-stone-700 dark:text-zinc-300">
-                    {verdict.ownedMatches.map((match, idx) => {
-                      const matchItems =
-                        Array.isArray(match.items) && match.items.length > 0
-                          ? match.items
-                          : match.item
-                            ? [match.item]
-                            : [];
-                      const typeMeta = MATCH_TYPE_STYLES[match.matchType] || null;
-                      return (
-                        <li
-                          key={`${match.item || idx}-${idx}`}
-                          className="rounded-xl bg-white/80 dark:bg-zinc-900/60 border border-stone-200/70 dark:border-zinc-700/70 p-3 space-y-1.5"
-                        >
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {matchItems.map((ownedName, itemIdx) => (
-                              <span key={`${ownedName}-${itemIdx}`} className="inline-flex items-center gap-1.5">
-                                {itemIdx > 0 && (
-                                  <span className="text-xs font-extrabold text-stone-400 dark:text-zinc-500">+</span>
-                                )}
-                                <span className="inline-flex px-2 py-0.5 rounded-lg bg-emerald-100/80 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 text-xs font-bold">
-                                  {ownedName}
-                                </span>
-                              </span>
-                            ))}
-                            {typeMeta && (
-                              <span
-                                className={`ml-auto inline-flex px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${typeMeta.badgeClass}`}
-                              >
-                                {typeMeta.label}
-                              </span>
-                            )}
-                          </div>
-                          {match.howToUse && <p className="text-sm leading-snug">{match.howToUse}</p>}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              );
-            })()
-          ) : (
-            verdict.inventoryPrompt && (
-              <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-dashed border-stone-300 dark:border-zinc-700 space-y-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
-                  <Icon name="box" className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span>Check Owned</span>
-                </div>
-                <p className="text-sm text-stone-700 dark:text-zinc-300 leading-snug">{verdict.inventoryPrompt}</p>
-                {verdictStarterChips.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {verdictStarterChips.map((chip) => (
-                      <button
-                        key={chip.name}
-                        type="button"
-                        disabled={chip.alreadyOwned}
-                        onClick={() => handleQuickAddStarterChip(chip.name)}
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1 ${
-                          chip.alreadyOwned
-                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 cursor-default'
-                            : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700 hover:bg-zinc-900 dark:hover:bg-zinc-100 hover:text-white dark:hover:text-zinc-900 hover:border-zinc-900 dark:hover:border-zinc-100'
-                        }`}
-                      >
-                        <Icon name={chip.alreadyOwned ? 'check' : 'plus'} className="w-3 h-3" />
-                        <span>{chip.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <form onSubmit={handleQuickAddOwned} className="flex flex-col sm:flex-row gap-2 pt-0.5">
-                  <label htmlFor="verdict-quick-owned" className="sr-only">
-                    Add a similar item you already own
-                  </label>
-                  <input
-                    id="verdict-quick-owned"
-                    type="text"
-                    value={quickOwnedDraft}
-                    onChange={(e) => setQuickOwnedDraft(e.target.value)}
-                    placeholder={`Add something you own to ${verdict.snapshot.category}...`}
-                    className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!quickOwnedDraft.trim()}
-                    className="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white disabled:opacity-40 text-white dark:text-zinc-900 text-xs font-bold transition flex items-center justify-center gap-1 shrink-0"
-                  >
-                    <Icon name="plus" className="w-3.5 h-3.5" />
-                    <span>Add to Owned</span>
-                  </button>
-                </form>
-                {addedOwnedNames.length > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                      Added to Owned: {addedOwnedNames.join(', ')}
-                    </p>
-                    {onRecheckVerdict && (
-                      <button
-                        type="button"
-                        disabled={isAnalyzing}
-                        onClick={() => onRecheckVerdict(verdict.snapshot)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition"
-                      >
-                        <Icon name="refresh" className={`w-3.5 h-3.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
-                        <span>Re-check with updated Owned</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          )}
-
-          {/* Free / Lower-Cost Alternatives */}
-          {Array.isArray(verdict.freeAlternatives) && verdict.freeAlternatives.length > 0 && (
-            <div className="bg-stone-50/70 dark:bg-zinc-800/40 rounded-2xl p-4 border border-stone-200/70 dark:border-zinc-800 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-stone-700 dark:text-zinc-300">
-                <Icon name="lightbulb" className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Free &amp; Lower-Cost Alternatives</span>
-              </div>
-              <ul className="space-y-1.5 text-sm text-stone-700 dark:text-zinc-300">
-                {verdict.freeAlternatives.map((alt, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">•</span>
-                    <span>{alt}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* Trigger-Tailored Action */}
-          {verdict.triggerAction && (
-            <div className="bg-emerald-50/70 dark:bg-emerald-950/40 rounded-2xl p-4 border border-emerald-200/80 dark:border-emerald-900 space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
-                <Icon name="wrench" className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                <span>
-                  {getTriggerActionHeading(
-                    verdict.verdictTier,
-                    verdict.snapshot.trigger,
-                    verdict.snapshot.currency
-                  )}
-                </span>
-              </div>
-              <p className="text-sm text-emerald-950 dark:text-emerald-100 leading-relaxed">{verdict.triggerAction}</p>
-            </div>
-          )}
-
-          {verdict.thirtyDayForecast && (
-            <div className="text-xs text-stone-700 dark:text-amber-100/90 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/60 rounded-2xl p-3.5">
-              <strong className="text-amber-950 dark:text-amber-300">30-Day Forecast: </strong>
-              {verdict.thirtyDayForecast}
-            </div>
-          )}
-
-          {/* Deep-Dive Into Alternatives (Quick Prompts + Inline Chat + External AI Handoff) */}
-          <AlternativesDeepDive
-            verdict={verdict}
-            inventory={state.inventory}
-            profile={state.profile}
-            hasAnyApiKey={hasAnyApiKey}
-            activeProviderName={activeProviderName}
-            messages={alternativesChat?.messages || []}
-            isLoading={Boolean(alternativesChat?.isLoading)}
-            error={alternativesChat?.error || ''}
-            onSendMessage={onSendAlternativesMessage}
-            onCancel={onCancelAlternativesChat}
-            onAddOwnedItem={onAddInventoryItem}
-            onOpenSettings={onOpenSettings}
-            showToast={showToast}
-          />
-
-          <div className="pt-2 space-y-2.5">
-            <div className="text-xs font-bold text-stone-600 dark:text-zinc-400 uppercase tracking-wider">
-              What’s your move?
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => onLogDecision('skipped')}
-                className="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm transition flex items-center justify-center gap-1.5"
-              >
-                <Icon name="check" className="w-4 h-4" />
-                <span>Let it pass · keep {formatMoney(verdict.snapshot.price, verdict.snapshot.currency)}</span>
-              </button>
-
-              <div className="flex gap-1.5">
-                {[
-                  { label: 'Wait 24h', hrs: 24 },
-                  { label: 'Wait 3 days', hrs: 72 },
-                  { label: 'Wait 7 days', hrs: 168 }
-                ].map((opt) => {
-                  const isRecommended =
-                    verdict.verdictTier === 'pause' && verdict.recommendedPauseHours === opt.hrs;
-                  return (
-                    <button
-                      key={opt.hrs}
-                      type="button"
-                      aria-label={isRecommended ? `${opt.label} (recommended)` : undefined}
-                      onClick={() => onParkVerdict(opt.hrs)}
-                      className={`flex-1 py-3 px-2 rounded-2xl bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 font-bold text-xs transition ${
-                        isRecommended ? 'ring-2 ring-amber-400 ring-offset-2 dark:ring-offset-zinc-900' : ''
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onLogDecision('bought')}
-              className="w-full py-2 text-xs font-semibold text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition"
-            >
-              I bought it anyway (log honestly)
-            </button>
-          </div>
-        </div>
       )}
     </div>
   );

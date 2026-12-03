@@ -106,8 +106,24 @@ export default function App() {
   const [checkStep, setCheckStep] = useState(1);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [verdict, setVerdict] = useState(null);
+  const [keptMoment, setKeptMoment] = useState(null);
+  const keptMomentTimerRef = useRef(null);
   const verdictRef = useRef(null);
   const abortControllerRef = useRef(null);
+
+  const dismissKeptMoment = () => {
+    if (keptMomentTimerRef.current) {
+      clearTimeout(keptMomentTimerRef.current);
+      keptMomentTimerRef.current = null;
+    }
+    setKeptMoment(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (keptMomentTimerRef.current) clearTimeout(keptMomentTimerRef.current);
+    };
+  }, []);
 
   // Alternatives Deep-Dive follow-up chat state (lifted so tab switches preserve conversation)
   const [alternativesChat, setAlternativesChat] = useState({ messages: [], isLoading: false, error: '' });
@@ -372,6 +388,7 @@ export default function App() {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    dismissKeptMoment();
     setIsAnalyzing(true);
     setVerdict(null);
     resetAlternativesChat();
@@ -380,8 +397,12 @@ export default function App() {
 
     const scrollToVerdict = () => {
       setTimeout(() => {
-        verdictRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 80);
+        const reduceMotion =
+          typeof window !== 'undefined' &&
+          window.matchMedia &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+      }, 60);
     };
 
     const insightsForCheck = computeHistoryInsights(
@@ -882,7 +903,21 @@ export default function App() {
     if (!itemObj) clearCheckForm();
 
     if (outcome === 'skipped') {
-      showToast(`Nice! You kept ${formatMoney(target.price, state.settings.currency)}!`, 'emerald');
+      if (!itemObj) {
+        if (keptMomentTimerRef.current) clearTimeout(keptMomentTimerRef.current);
+        setKeptMoment({
+          price: target.price,
+          hoursWorked: target.hoursWorked,
+          currency: state.settings.currency,
+          name: target.name
+        });
+        keptMomentTimerRef.current = setTimeout(() => {
+          setKeptMoment(null);
+          keptMomentTimerRef.current = null;
+        }, 1600);
+      } else {
+        showToast(`Nice! You kept ${formatMoney(target.price, state.settings.currency)}!`, 'emerald');
+      }
     } else {
       setRecentPurchaseBanner(record);
       const alreadyOwned = state.inventory.some((i) => i.name.toLowerCase() === target.name.toLowerCase());
@@ -1594,6 +1629,13 @@ export default function App() {
             isAnalyzing={isAnalyzing}
             verdict={verdict}
             verdictRef={verdictRef}
+            keptMoment={keptMoment}
+            onDismissKeptMoment={dismissKeptMoment}
+            onEditVerdictForm={() => {
+              setVerdict(null);
+              resetAlternativesChat();
+              setCheckStep(1);
+            }}
             alternativesChat={alternativesChat}
             onSendAlternativesMessage={sendAlternativesChatMessage}
             onCancelAlternativesChat={cancelAlternativesChat}
