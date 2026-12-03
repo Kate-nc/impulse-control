@@ -493,7 +493,7 @@ export default function App() {
         }
       });
       const statusLabel = err.status ? `HTTP ${err.status}` : 'Error';
-      showToast(`${failedProviderName} failed (${statusLabel}) — used Smart Offline Mode.`, 'rose');
+      showToast(`${failedProviderName} failed (${statusLabel}) — used the built-in coach.`, 'rose');
       scrollToVerdict();
     } catch (err) {
       if (err?.name === 'AbortError') {
@@ -516,7 +516,7 @@ export default function App() {
           hint: err?.hint || 'Open Settings and click "Test Connection" to inspect the API response.'
         }
       });
-      showToast('AI check failed — used Smart Offline Mode.', 'rose');
+      showToast('AI check failed — used the built-in coach.', 'rose');
       scrollToVerdict();
     } finally {
       if (abortControllerRef.current === controller) abortControllerRef.current = null;
@@ -744,12 +744,12 @@ export default function App() {
       const statusLabel = err?.status ? `HTTP ${err.status}` : 'Error';
       console.error('AI inventory suggestions failed, using offline fallback:', err, result.attempts);
       applyLocalRefresh();
-      showToast(`${failedProviderName} failed (${statusLabel}) — refreshed with offline suggestions.`, 'rose');
+      showToast(`${failedProviderName} failed (${statusLabel}) — refreshed with built-in suggestions.`, 'rose');
     } catch (err) {
       if (err?.name === 'AbortError') return;
       console.error('Unexpected AI inventory suggestion error:', err);
       applyLocalRefresh();
-      showToast('AI refresh failed — used offline suggestions.', 'rose');
+      showToast('AI refresh failed — used built-in suggestions.', 'rose');
     } finally {
       if (suggestionsAbortRef.current === controller) suggestionsAbortRef.current = null;
       setIsRefreshingSuggestions(false);
@@ -1468,35 +1468,23 @@ export default function App() {
               <span>{formatMoney(allTimeSaved, state.settings.currency)} kept</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('settings')}
-              title={
-                hasAnyApiKey
-                  ? `${activeProviderMeta?.name || 'AI'} Live (${activeModel})${
-                      configuredProviders.length > 1 && state.settings.autoFailover
-                        ? ' • Auto-failover ready'
-                        : ''
-                    }`
-                  : 'Add Claude or Gemini API Key'
-              }
-              aria-label={
-                hasAnyApiKey
-                  ? `${activeProviderMeta?.name || 'AI'} Live — open Settings`
-                  : 'Add AI API Key in Settings'
-              }
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
-                hasAnyApiKey
-                  ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60'
-              }`}
-            >
-              <Icon name="sparkles" className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {hasAnyApiKey ? `${activeProviderMeta?.shortName || 'AI'} Live` : 'Add AI Key'}
-              </span>
-              <span className="sm:hidden">{hasAnyApiKey ? activeProviderMeta?.shortName || 'AI' : 'Key'}</span>
-            </button>
+            {hasAnyApiKey && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('settings')}
+                title={`${activeProviderMeta?.name || 'AI'} Live (${activeModel})${
+                  configuredProviders.length > 1 && state.settings.autoFailover
+                    ? ' • Auto-failover ready'
+                    : ''
+                }`}
+                aria-label={`${activeProviderMeta?.name || 'AI'} Live — open Settings`}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100"
+              >
+                <Icon name="sparkles" className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{`${activeProviderMeta?.shortName || 'AI'} Live`}</span>
+                <span className="sm:hidden">{activeProviderMeta?.shortName || 'AI'}</span>
+              </button>
+            )}
 
             <button
               type="button"

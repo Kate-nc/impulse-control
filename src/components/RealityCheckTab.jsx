@@ -196,17 +196,16 @@ export function RealityCheckTab({
 
       {/* First-visit Quick-Setup Strip */}
       {!state.onboardingDismissed && state.history.length === 0 && (
-        <div className="bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-amber-950 dark:text-amber-100 space-y-0.5">
+        <div className="bg-stone-100/95 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-zinc-900 dark:text-zinc-100 space-y-0.5">
             <div className="font-extrabold">Quick setup for sharper checks</div>
-            <p className="text-amber-900/90 dark:text-amber-200/80">
+            <p className="text-stone-600 dark:text-zinc-400">
               Currently calculating work hours at{' '}
-              <strong>
+              <strong className="text-zinc-900 dark:text-white">
                 {state.settings.currency}
                 {hourlyWage}/hr
               </strong>
-              {hasAnyApiKey ? '' : ' in Offline Mode'}. Set your triggers &amp; regret baseline in Patterns, or add an
-              AI key in Settings.
+              . Set your triggers &amp; regret baseline in Patterns, or adjust your wage in Settings.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -220,7 +219,7 @@ export function RealityCheckTab({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="px-3 py-1.5 rounded-xl bg-white/80 dark:bg-zinc-800 text-amber-950 dark:text-amber-100 border border-amber-300 dark:border-amber-800 text-xs font-bold hover:opacity-90 transition"
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-stone-200 dark:border-zinc-700 text-xs font-bold hover:opacity-90 transition"
             >
               Settings
             </button>
@@ -228,7 +227,7 @@ export function RealityCheckTab({
               type="button"
               aria-label="Dismiss welcome banner"
               onClick={onDismissOnboarding}
-              className="p-1.5 rounded-lg text-amber-800 dark:text-amber-300 hover:bg-amber-200/60 dark:hover:bg-amber-900/50 transition"
+              className="p-1.5 rounded-lg text-stone-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition"
             >
               <Icon name="x" className="w-4 h-4" />
             </button>
@@ -537,18 +536,21 @@ export function RealityCheckTab({
               )}
 
               {verdict.isOfflineFallback ? (
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 hover:bg-stone-200 dark:hover:bg-zinc-700 transition"
-                >
-                  <Icon name="sparkles" className="w-3 h-3" />
-                  <span>
-                    {verdict.apiError
-                      ? 'Offline Fallback (AI Failed — Settings)'
-                      : 'Offline Mode — Add AI Key'}
+                verdict.apiError ? (
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 hover:bg-stone-200 dark:hover:bg-zinc-700 transition"
+                  >
+                    <Icon name="sparkles" className="w-3 h-3" />
+                    <span>AI unavailable · used built-in coach</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
+                    <Icon name="sparkles" className="w-3 h-3" />
+                    <span>Built-in coach</span>
                   </span>
-                </button>
+                )
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
                   <Icon name="sparkles" className="w-3 h-3" />
