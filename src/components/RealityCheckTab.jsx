@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AI_PROVIDERS, CATEGORIES, TRIGGERS } from '../data/catalog.js';
+import { AI_PROVIDERS, CATEGORIES, QUICK_ADD_PACKS, TRIGGERS } from '../data/catalog.js';
 import { downloadThirtyDayCheckInIcs, formatHours, formatMoney } from '../utils/format.js';
 import { hasAnyProfileData } from '../utils/profileImport.js';
 import { Icon } from './Icon.jsx';
@@ -8,17 +8,17 @@ import { AlternativesDeepDive } from './AlternativesDeepDive.jsx';
 
 const VERDICT_TIER_STYLES = {
   skip: {
-    label: 'Strong Skip',
+    label: 'Let it pass',
     badgeClass: 'bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800',
     icon: 'flame'
   },
   pause: {
-    label: 'Pause & Test First',
+    label: 'Wait first',
     badgeClass: 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800',
     icon: 'clock'
   },
   reasonable: {
-    label: 'Urgent / Essential Need',
+    label: 'Fair buy',
     badgeClass: 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800',
     icon: 'check'
   }
@@ -76,7 +76,7 @@ export function RealityCheckTab({
   onOpenCheckIn,
   onDismissRecentPurchase,
   onDownloadThirtyDayReminder,
-  onDismissOnboarding,
+  onConfirmHourlyWage,
   onOpenPatterns,
   onOpenSettings,
   showToast
@@ -84,11 +84,16 @@ export function RealityCheckTab({
   const [showExtraFields, setShowExtraFields] = useState(false);
   const [quickOwnedDraft, setQuickOwnedDraft] = useState('');
   const [addedOwnedNames, setAddedOwnedNames] = useState([]);
+  const [wagePromptDraft, setWagePromptDraft] = useState(String(hourlyWage));
 
   useEffect(() => {
     setQuickOwnedDraft('');
     setAddedOwnedNames([]);
   }, [verdict]);
+
+  useEffect(() => {
+    setWagePromptDraft(String(hourlyWage));
+  }, [hourlyWage]);
 
   const numericPrice = Math.max(0, parseFloat(form.itemPrice) || 0);
   const hoursWorked = numericPrice / hourlyWage;
@@ -101,7 +106,13 @@ export function RealityCheckTab({
   const tierMeta = verdict ? VERDICT_TIER_STYLES[verdict.verdictTier] || VERDICT_TIER_STYLES.pause : null;
   const pauseLabel =
     verdict?.verdictTier === 'pause' && verdict?.recommendedPauseHours
-      ? `Pause ${verdict.recommendedPauseHours === 168 ? '7d' : `${verdict.recommendedPauseHours}h`} & Test`
+      ? `Wait first · ${
+          verdict.recommendedPauseHours === 168
+            ? '7 days'
+            : verdict.recommendedPauseHours === 72
+              ? '3 days'
+              : `${verdict.recommendedPauseHours}h`
+        }`
       : tierMeta?.label;
 
   const handleQuickAddOwned = (e) => {
@@ -114,6 +125,34 @@ export function RealityCheckTab({
       setQuickOwnedDraft('');
     }
   };
+
+  const handleQuickAddStarterChip = (chipName) => {
+    if (!chipName || !verdict?.snapshot) return;
+    const added = onAddInventoryItem(chipName, verdict.snapshot.category);
+    if (added) {
+      setAddedOwnedNames((prev) => [...prev, chipName]);
+    }
+  };
+
+  const handleSaveWagePrompt = (e) => {
+    e.preventDefault();
+    const parsed = parseFloat(wagePromptDraft);
+    const valid = Number.isFinite(parsed) && parsed >= 1 ? parsed : 20;
+    setWagePromptDraft(String(valid));
+    onConfirmHourlyWage?.(valid, { skipped: false });
+  };
+
+  const verdictStarterChips = (() => {
+    const category = verdict?.snapshot?.category;
+    const pack = category ? QUICK_ADD_PACKS[category] : null;
+    if (!Array.isArray(pack) || pack.length === 0) return [];
+    const ownedSet = new Set(state.inventory.map((i) => i.name.toLowerCase()));
+    const justAddedSet = new Set(addedOwnedNames.map((n) => n.toLowerCase()));
+    return pack
+      .filter((name) => !ownedSet.has(name.toLowerCase()) || justAddedSet.has(name.toLowerCase()))
+      .slice(0, 4)
+      .map((name) => ({ name, alreadyOwned: ownedSet.has(name.toLowerCase()) }));
+  })();
 
   return (
     <div className="space-y-6">
@@ -168,45 +207,57 @@ export function RealityCheckTab({
         </div>
       )}
 
-      {/* First-visit Quick-Setup Strip */}
-      {!state.onboardingDismissed && state.history.length === 0 && (
-        <div className="bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-amber-950 dark:text-amber-100 space-y-0.5">
-            <div className="font-extrabold">Quick setup for sharper reality checks</div>
-            <p className="text-amber-900/90 dark:text-amber-200/80">
-              Currently calculating work hours at{' '}
-              <strong>
-                {state.settings.currency}
-                {hourlyWage}/hr
-              </strong>
-              {hasAnyApiKey ? '' : ' in Offline Mode'}. Set your triggers &amp; regret baseline in Patterns, or add an
-              AI key in Settings.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
+      {/* Up-front Hourly Wage Question (shown until confirmed or skipped) */}
+      {!state.settings.hourlyWageConfirmed && (
+        <div className="bg-stone-100/95 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 rounded-3xl p-4 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="text-xs text-zinc-900 dark:text-zinc-100 space-y-0.5">
+              <label htmlFor="onboarding-hourly-wage" className="block font-extrabold">
+                What do you earn per hour, after tax?
+              </label>
+              <p className="text-stone-600 dark:text-zinc-400">
+                Used to turn every price into hours of your working life.
+              </p>
+            </div>
             <button
               type="button"
               onClick={onOpenPatterns}
-              className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 transition"
+              className="text-xs font-bold text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white underline shrink-0"
             >
-              Set My Patterns
-            </button>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="px-3 py-1.5 rounded-xl bg-white/80 dark:bg-zinc-800 text-amber-950 dark:text-amber-100 border border-amber-300 dark:border-amber-800 text-xs font-bold hover:opacity-90 transition"
-            >
-              Settings
-            </button>
-            <button
-              type="button"
-              aria-label="Dismiss welcome banner"
-              onClick={onDismissOnboarding}
-              className="p-1.5 rounded-lg text-amber-800 dark:text-amber-300 hover:bg-amber-200/60 dark:hover:bg-amber-900/50 transition"
-            >
-              <Icon name="x" className="w-4 h-4" />
+              Set my Patterns
             </button>
           </div>
+          <form onSubmit={handleSaveWagePrompt} className="flex flex-wrap items-center gap-2">
+            <div className="relative flex items-center">
+              <span className="absolute left-3 text-xs font-bold text-stone-500 dark:text-zinc-400">
+                {state.settings.currency}
+              </span>
+              <input
+                id="onboarding-hourly-wage"
+                type="number"
+                inputMode="decimal"
+                min="1"
+                step="any"
+                value={wagePromptDraft}
+                onChange={(e) => setWagePromptDraft(e.target.value)}
+                aria-label="Hourly wage after tax"
+                className="w-28 pl-7 pr-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-300"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-3.5 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 transition"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => onConfirmHourlyWage?.(hourlyWage, { skipped: true })}
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 border border-stone-200 dark:border-zinc-700 text-xs font-semibold hover:bg-stone-50 dark:hover:bg-zinc-700 transition"
+            >
+              Skip for now
+            </button>
+          </form>
         </div>
       )}
 
@@ -216,7 +267,7 @@ export function RealityCheckTab({
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold uppercase tracking-wider">
                 <Icon name="flame" className="w-3.5 h-3.5" />
-                Impulse Checkpoint
+                Check
               </span>
               {hasProfile && (
                 <button
@@ -324,7 +375,14 @@ export function RealityCheckTab({
 
           {/* Category Pills */}
           <div>
-            <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">Category</span>
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              <span className="text-xs font-bold text-stone-700 dark:text-zinc-300">Category</span>
+              {form.isCategorySuggested && (
+                <span className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+                  suggested
+                </span>
+              )}
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {CATEGORIES.map((cat) => (
                 <button
@@ -341,6 +399,11 @@ export function RealityCheckTab({
                 </button>
               ))}
             </div>
+            {form.formErrors?.category && (
+              <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1.5">
+                {form.formErrors.category}
+              </p>
+            )}
           </div>
 
           {/* Trigger Check-in */}
@@ -365,6 +428,11 @@ export function RealityCheckTab({
                 </button>
               ))}
             </div>
+            {form.formErrors?.trigger && (
+              <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1.5">
+                {form.formErrors.trigger}
+              </p>
+            )}
           </div>
 
           {/* Optional Justification */}
@@ -410,7 +478,7 @@ export function RealityCheckTab({
                     htmlFor="check-item-url"
                     className="block text-[11px] font-bold text-stone-700 dark:text-zinc-300 mb-1"
                   >
-                    Product URL (saved if you park it)
+                    Product URL (saved if you wait on it)
                   </label>
                   <input
                     id="check-item-url"
@@ -450,7 +518,7 @@ export function RealityCheckTab({
               className="flex-1 py-3.5 px-6 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md shadow-rose-600/20 transition flex items-center justify-center gap-2 disabled:opacity-60"
             >
               <Icon name="sparkles" className="w-4 h-4" />
-              <span>{isAnalyzing ? 'De-influencing you...' : 'Reality Check Me'}</span>
+              <span>{isAnalyzing ? 'De-influencing you...' : 'Check it'}</span>
             </button>
 
             {isAnalyzing ? (
@@ -465,11 +533,11 @@ export function RealityCheckTab({
               <button
                 type="button"
                 onClick={onQuickPause}
-                title="Skip the AI check and park directly for 72 hours"
+                title="Skip the check and wait 3 days"
                 className="py-3.5 px-4 rounded-2xl bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-xs transition flex items-center justify-center gap-1.5"
               >
                 <Icon name="clock" className="w-4 h-4" />
-                <span>Quick 72h Pause</span>
+                <span>Quick 3-day wait</span>
               </button>
             )}
           </div>
@@ -494,18 +562,21 @@ export function RealityCheckTab({
               )}
 
               {verdict.isOfflineFallback ? (
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 hover:bg-stone-200 dark:hover:bg-zinc-700 transition"
-                >
-                  <Icon name="sparkles" className="w-3 h-3" />
-                  <span>
-                    {verdict.apiError
-                      ? 'Offline Fallback (AI Failed — Settings)'
-                      : 'Offline Mode — Add AI Key'}
+                verdict.apiError ? (
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 hover:bg-stone-200 dark:hover:bg-zinc-700 transition"
+                  >
+                    <Icon name="sparkles" className="w-3 h-3" />
+                    <span>AI unavailable · used built-in coach</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
+                    <Icon name="sparkles" className="w-3 h-3" />
+                    <span>Built-in coach</span>
                   </span>
-                </button>
+                )
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
                   <Icon name="sparkles" className="w-3 h-3" />
@@ -571,7 +642,7 @@ export function RealityCheckTab({
                 <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-stone-200/80 dark:border-zinc-700 space-y-3">
                   <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
                     <Icon name="box" className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>{hasDiyAlternative ? 'Use What You Already Own' : 'Already in Your Inventory'}</span>
+                    <span>{hasDiyAlternative ? 'Use From Owned' : 'Already in Owned'}</span>
                   </div>
                   <ul className="space-y-2.5 text-sm text-stone-700 dark:text-zinc-300">
                     {verdict.ownedMatches.map((match, idx) => {
@@ -619,9 +690,29 @@ export function RealityCheckTab({
               <div className="bg-stone-50 dark:bg-zinc-800/60 rounded-2xl p-4 border border-dashed border-stone-300 dark:border-zinc-700 space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
                   <Icon name="box" className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span>Check What You Already Own</span>
+                  <span>Check Owned</span>
                 </div>
                 <p className="text-sm text-stone-700 dark:text-zinc-300 leading-snug">{verdict.inventoryPrompt}</p>
+                {verdictStarterChips.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {verdictStarterChips.map((chip) => (
+                      <button
+                        key={chip.name}
+                        type="button"
+                        disabled={chip.alreadyOwned}
+                        onClick={() => handleQuickAddStarterChip(chip.name)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1 ${
+                          chip.alreadyOwned
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 cursor-default'
+                            : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700 hover:bg-zinc-900 dark:hover:bg-zinc-100 hover:text-white dark:hover:text-zinc-900 hover:border-zinc-900 dark:hover:border-zinc-100'
+                        }`}
+                      >
+                        <Icon name={chip.alreadyOwned ? 'check' : 'plus'} className="w-3 h-3" />
+                        <span>{chip.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <form onSubmit={handleQuickAddOwned} className="flex flex-col sm:flex-row gap-2 pt-0.5">
                   <label htmlFor="verdict-quick-owned" className="sr-only">
                     Add a similar item you already own
@@ -656,7 +747,7 @@ export function RealityCheckTab({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition"
                       >
                         <Icon name="refresh" className={`w-3.5 h-3.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
-                        <span>Re-check with updated inventory</span>
+                        <span>Re-check with updated Owned</span>
                       </button>
                     )}
                   </div>
@@ -735,14 +826,14 @@ export function RealityCheckTab({
                 className="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm transition flex items-center justify-center gap-1.5"
               >
                 <Icon name="check" className="w-4 h-4" />
-                <span>I Skipped It! (+{formatMoney(verdict.snapshot.price, verdict.snapshot.currency)})</span>
+                <span>Let it pass · keep {formatMoney(verdict.snapshot.price, verdict.snapshot.currency)}</span>
               </button>
 
               <div className="flex gap-1.5">
                 {[
-                  { label: '24h Pause', hrs: 24 },
-                  { label: '72h Pause', hrs: 72 },
-                  { label: '7d Pause', hrs: 168 }
+                  { label: 'Wait 24h', hrs: 24 },
+                  { label: 'Wait 3 days', hrs: 72 },
+                  { label: 'Wait 7 days', hrs: 168 }
                 ].map((opt) => {
                   const isRecommended =
                     verdict.verdictTier === 'pause' && verdict.recommendedPauseHours === opt.hrs;

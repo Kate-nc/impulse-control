@@ -48,6 +48,7 @@ import {
   getUpcomingRegretCheckIns,
   mergeBackupData
 } from '../src/utils/analytics.js';
+import { inferCategory } from '../src/utils/category.js';
 import {
   buildThirtyDayCheckInIcs,
   formatCountdown,
@@ -87,6 +88,46 @@ describe('format helpers', () => {
     expect(normalizeSafeUrl('example.com/item')).toBe('https://example.com/item');
     expect(normalizeSafeUrl('javascript:alert(1)')).toBe('');
     expect(normalizeSafeUrl('')).toBe('');
+  });
+});
+
+describe('category inference helper', () => {
+  it('infers clear categories from item names using packs, associations, and clusters', () => {
+    expect(inferCategory('linen shirt')).toBe('Wardrobe & Shoes');
+    expect(inferCategory('Electric mug warmer')).toBe('Kitchen & Home');
+    expect(inferCategory('3rd pair of beige loafers')).toBe('Wardrobe & Shoes');
+    expect(inferCategory('Noise-cancelling earbuds')).toBe('Tech & Desk');
+    expect(inferCategory('Desk lamp')).toBe('Tech & Desk');
+    expect(inferCategory('Travel coffee mug')).toBe('Everyday Carry');
+    expect(inferCategory('Vitamin C serum')).toBe('Beauty & Skincare');
+    expect(inferCategory('Scented soy candle')).toBe('Home Decor');
+    expect(inferCategory('Hardcover novel')).toBe('Books & Media');
+    expect(inferCategory('Pilates yoga mat')).toBe('Hobbies & Fitness');
+    expect(inferCategory('Leather wallet')).toBe('Everyday Carry');
+    expect(inferCategory('MacBook Pro stand')).toBe('Tech & Desk');
+    expect(inferCategory('Cargo pants')).toBe('Wardrobe & Shoes');
+  });
+
+  it('returns empty string for unknown, blank, or ambiguous names', () => {
+    expect(inferCategory('')).toBe('');
+    expect(inferCategory('   ')).toBe('');
+    expect(inferCategory('Mystery gift voucher')).toBe('');
+    expect(inferCategory('Something completely unknown')).toBe('');
+    // Equal-weight tie across two distinct categories returns no guess
+    expect(inferCategory('shirt mug')).toBe('');
+    expect(inferCategory('dress serum')).toBe('');
+  });
+
+  it('handles empty category and trigger strings cleanly in computeHistoryInsights', () => {
+    const now = new Date('2026-12-15T12:00:00Z').getTime();
+    const history = [
+      { id: '1', name: 'Gadget A', category: 'Tech & Desk', trigger: 'fomo', outcome: 'bought', regretRating: 'regret', price: 80, resolvedAt: now - 86400000 }
+    ];
+    const insights = computeHistoryInsights(history, '', now, '');
+    expect(insights.categoryRegrets).toEqual([]);
+    expect(insights.categoryWorthIts).toEqual([]);
+    expect(insights.triggerStats).toBeNull();
+    expect(insights.topTrigger?.id).toBe('fomo');
   });
 });
 
@@ -154,7 +195,7 @@ describe('Gemini response and error parsing', () => {
     expect(prompt).toContain('Same category (Kitchen & Home):\n- French press');
     expect(prompt).toContain('Other categories');
     expect(prompt).toContain('- Reusable water bottle (Everyday Carry)');
-    expect(prompt).toContain('Same-category items already in Cooling-Off: Electric milk frother (£35)');
+    expect(prompt).toContain('Same-category items already in Waiting: Electric milk frother (£35)');
     expect(prompt).toContain('User\'s excuse/note: "Matches my kitchen vibe"');
     expect(prompt).toContain('rated WORTH IT: Cast iron skillet');
     expect(prompt).toContain('ONLY mention work hours in "realityCheck"');
@@ -745,7 +786,7 @@ describe('upgraded offline fallback excuse & sub-domain intelligence', () => {
         { name: 'Blender', price: 60, category: 'Kitchen & Home' }
       ]
     });
-    expect(pileupVerdict.realityCheck).toContain('3 items (£230) cooling off');
+    expect(pileupVerdict.realityCheck).toContain('3 items (£230) waiting');
   });
 
   it('returns sub-domain tailored inventory prompts and free alternatives', () => {
@@ -772,6 +813,50 @@ describe('Anthropic Claude provider & multi-provider failover', () => {
     expect(migrated.settings.models.anthropic).toBe(DEFAULT_STATE.settings.models.anthropic);
     expect(getConfiguredProviders(migrated.apiKeys)).toEqual(['gemini']);
     expect(resolvePrimaryProvider(migrated.settings, migrated.apiKeys)).toBe('gemini');
+  });
+
+  it('migrates settings.hourlyWageConfirmed and tolerates its absence in old backups', () => {
+    expect(DEFAULT_STATE.settings.hourlyWageConfirmed).toBe(false);
+
+    // Existing user with a custom wage is automatically confirmed so they are never asked
+    const customWageMigrated = migrateAppState(
+      { settings: { hourlyWage: 35, currency: '£' } },
+      DEFAULT_STATE
+    );
+    expect(customWageMigrated.settings.hourlyWageConfirmed).toBe(true);
+    expect(customWageMigrated.settings.hourlyWage).toBe(35);
+
+    // Existing user still on default £20 with no flag remains unconfirmed
+    const defaultWageMigrated = migrateAppState(
+      { settings: { hourlyWage: 20, currency: '£' } },
+      DEFAULT_STATE
+    );
+    expect(defaultWageMigrated.settings.hourlyWageConfirmed).toBe(false);
+
+    // Explicit flag is respected even when wage is 20 (e.g. user skipped or confirmed £20)
+    const explicitlyConfirmed = migrateAppState(
+      { settings: { hourlyWage: 20, hourlyWageConfirmed: true } },
+      DEFAULT_STATE
+    );
+    expect(explicitlyConfirmed.settings.hourlyWageConfirmed).toBe(true);
+
+    // Old backup without hourlyWageConfirmed merges cleanly
+    const mergedOldCustom = mergeBackupData(
+      { ...DEFAULT_STATE },
+      { settings: { hourlyWage: 42, currency: '$' } },
+      'merge',
+      DEFAULT_STATE.settings
+    );
+    expect(mergedOldCustom.settings.hourlyWage).toBe(42);
+    expect(mergedOldCustom.settings.hourlyWageConfirmed).toBe(true);
+
+    const mergedOldDefault = mergeBackupData(
+      { ...DEFAULT_STATE, settings: { ...DEFAULT_STATE.settings, hourlyWageConfirmed: true } },
+      { settings: { hourlyWage: 20, currency: '£' } },
+      'replace',
+      DEFAULT_STATE.settings
+    );
+    expect(mergedOldDefault.settings.hourlyWageConfirmed).toBe(true);
   });
 
   it('extracts Anthropic response text and maps provider-specific error hints', () => {
@@ -1116,6 +1201,18 @@ describe('Likely-Also-Owned suggestions (AI + offline fallback + dismissals)', (
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+
+  it('starts with an empty default inventory while preserving existing users saved inventory on migration', () => {
+    expect(DEFAULT_STATE.inventory).toEqual([]);
+    expect(findOwnedInventoryMatches('Electric mug warmer', 'Kitchen & Home', DEFAULT_STATE.inventory)).toEqual([]);
+
+    const existingSeeded = [
+      { id: 'seed-1', name: 'Reusable water bottle', category: 'Everyday Carry', addedAt: 1000 },
+      { id: 'seed-2', name: 'Notebook & pens', category: 'Everyday Carry', addedAt: 1000 }
+    ];
+    const migrated = migrateAppState({ inventory: existingSeeded }, DEFAULT_STATE);
+    expect(migrated.inventory).toEqual(existingSeeded);
   });
 
   it('migrates and merges dismissedSuggestions cleanly across state versions and backups', () => {

@@ -321,7 +321,7 @@ export function buildRealityCheckMessages({
   const coolingLines = [];
   if (sameCategoryCooling.length > 0) {
     coolingLines.push(
-      `- Same-category items already in Cooling-Off: ${sameCategoryCooling
+      `- Same-category items already in Waiting: ${sameCategoryCooling
         .slice(0, 4)
         .map((c) => `${sanitizePromptText(c.name)} (${formatMoney(c.price, snapshot.currency)})`)
         .join(', ')}`
@@ -329,7 +329,7 @@ export function buildRealityCheckMessages({
   }
   if (safeCooling.length > 0) {
     coolingLines.push(
-      `- Total active Cooling-Off list: ${safeCooling.length} item${safeCooling.length === 1 ? '' : 's'} totaling ${formatMoney(totalCoolingSpend, snapshot.currency)}`
+      `- Total active Waiting list: ${safeCooling.length} item${safeCooling.length === 1 ? '' : 's'} totaling ${formatMoney(totalCoolingSpend, snapshot.currency)}`
     );
   }
   const coolingOffContextLines = coolingLines.join('\n');
@@ -340,26 +340,26 @@ export function buildRealityCheckMessages({
   const profileBlock = buildProfilePromptBlock(profile);
 
   const systemPrompt = `You are "Hold On.", an honest, concise impulse-buying coach.
-Your job is to protect the user's time, money, and goals while staying credible enough that they trust your verdict. Most users open this app because they already suspect an urge is impulsive—so default to a pause unless there is a genuine urgent need.
+Your job is to protect the user's time, money, and goals while staying credible enough that they trust your verdict. Most users open this app because they already suspect an urge is impulsive—so default to waiting unless there is a genuine urgent need.
 
 Voice & Tone: ${toneInstruction}
 (Tone controls voice and humor, NOT honesty. On a "reasonable" verdict, stay grounded and witty rather than inventing fake reasons to say no.)
 
 === DECISION RUBRIC ===
 Pick one verdictTier:
-1. "skip" (Strong Skip): Emotional/urgency trigger (boredom, stress, FOMO, aesthetic) OR weak excuse, PLUS at least one red flag (overlapping owned item or strong DIY combo from inventory, over monthly budget, high cost-per-use, big dent in savings goal, past category regret, violating a user's self-set personal rule, or similar items already in Cooling-Off). Set recommendedPauseHours to 72 or 168.
-2. "pause" (Pause & Test First — Default): Borderline wants, non-urgent "real problem" buys, upgrade-itis, FOMO on something plausible, or pricey items that can wait. Set recommendedPauseHours to: 24 (<1.5h work / quick sleep-on-it), 72 (standard / prove-it test / let sale expire), or 168 (>5h work / over budget / high-regret pattern).
-3. "reasonable" (Urgent / Essential Need): Strictly for genuine urgent or daily-essential needs that cannot reasonably wait (e.g., broken work/health/home staple), with NO direct duplicate in owned inventory (unless replacing a broken or depleted item) and sensible cost. Never hype the buy—guard against upsells and overpaying. Set recommendedPauseHours to 0.
+1. "skip" (Let it pass): Emotional/urgency trigger (boredom, stress, FOMO, aesthetic) OR weak excuse, PLUS at least one red flag (overlapping owned item or strong DIY combo from Owned, over monthly budget, high cost-per-use, big dent in savings goal, past category regret, violating a user's self-set personal rule, or similar items already in Waiting). Set recommendedPauseHours to 72 or 168.
+2. "pause" (Wait first — Default): Borderline wants, non-urgent "real problem" buys, upgrade-itis, FOMO on something plausible, or pricey items that can wait. Set recommendedPauseHours to: 24 (<1.5h work / quick sleep-on-it), 72 (standard / prove-it test / let sale expire), or 168 (>5h work / over budget / high-regret pattern).
+3. "reasonable" (Fair buy): Strictly for genuine urgent or daily-essential needs that cannot reasonably wait (e.g., broken work/health/home staple), with NO direct duplicate in Owned (unless replacing a broken or depleted item) and sensible cost. Never hype the buy—guard against upsells and overpaying. Set recommendedPauseHours to 0.
 
-=== WRITING & INVENTORY DIY RULES ===
+=== WRITING & OWNED DIY RULES ===
 1. Keep every field crisp and non-repetitive—do NOT repeat the same fact across fields.
 2. Work hours are already shown in the UI header. ONLY mention work hours in "realityCheck" when the time cost is a genuinely sharp deterrent; omit it for justified or modest purchases.
 3. In "realityCheck" (2-3 short sentences, max 45 words):
    - Pick the 1-2 sharpest leverage points (never recite stats or the user's profile like a checklist).
    - If the user wrote an excuse/note, directly stress-test its hidden assumption here.
    - If the user's personal impulse profile (rules, regret patterns, danger zones, or 30-day check-in lessons) directly applies to THIS item, call out that specific pattern by name!
-   - If the Cooling-Off list shows similar items or high parked spend, call out the pattern.
-4. Inventory DIY alternatives & honesty ("ownedMatches" vs. "inventoryPrompt"):
+   - If the Waiting list shows similar items or high waiting spend, call out the pattern.
+4. Owned DIY alternatives & honesty ("ownedMatches" vs. "inventoryPrompt"):
    - First break the urge down into its underlying job-to-be-done (e.g., "organiser" -> planning tasks/schedules; "coffee machine" -> making café-style drinks at home; "laptop stand" -> raising screen height).
    - Scan ALL items under "WHAT THE USER ALREADY OWNS" (including cross-category items!) for genuine substitutes:
      * "combo": 2-3 owned items combined to cover ~70-80%+ of the job (e.g., ["Notebook", "Pens"] -> draw your own weekly spreads before buying an organiser; ["Electric kettle", "Milk frother"] -> brew coffee and froth warm milk for café-style lattes before buying a coffee machine).
@@ -372,7 +372,7 @@ Pick one verdictTier:
 6. "triggerAction" (1 concrete sentence, max 22 words) tailored to the trigger (if a strong "ownedMatches" DIY combo exists, you can turn testing it into the challenge without repeating "howToUse" verbatim):
    - Boredom / Stress / Aesthetic -> Immediate ${snapshot.currency}0 state-shift or non-shopping redirect today.
    - Sale / FOMO -> Urgency defuser (e.g., let the sale pass; test if you'd pay full price next week).
-   - Solving a real problem -> Concrete prove-it mini-test over the pause period (or checkout guardrail if "reasonable").
+   - Solving a real problem -> Concrete prove-it mini-test over the waiting period (or checkout guardrail if "reasonable").
 7. "thirtyDayForecast" (1 short sentence, max 22 words): Realistic day-30 aftermath (clutter, habit fade, goal tradeoff, or honest utility if "reasonable").
 
 Respond ONLY with valid raw JSON (no markdown fences, no commentary) matching this exact schema:
@@ -538,8 +538,8 @@ export function normalizeAiVerdict(parsed, snapshot = {}, inventory = null, fall
     (verdictTier === 'reasonable'
       ? 'Looks like a fair buy—just skip the extras.'
       : verdictTier === 'skip'
-        ? 'Skip this one and keep your cash.'
-        : 'Park it for a pause before deciding.');
+        ? 'Let this one pass and keep your cash.'
+        : 'Wait a few days before deciding.');
 
   const realityCheck = typeof parsed?.realityCheck === 'string' ? parsed.realityCheck.trim() : '';
   const triggerAction =
@@ -587,15 +587,15 @@ export function buildInventorySuggestionMessages({
   const validCategoriesList = CATEGORIES.join(', ');
 
   const systemPrompt = `You are "Hold On.", an impulse-buying prevention app.
-The user maintains a personal inventory of items they ALREADY OWN so future reality checks can spot duplicates and suggest DIY alternatives using what they already have.
+The user maintains a personal Owned list of items they ALREADY OWN so future checks can spot duplicates and suggest DIY alternatives using what they already have.
 
 Your task: Infer ${count} mundane, everyday companion items the user VERY LIKELY ALREADY OWNS sitting in a drawer, closet, or cupboard and simply forgot to log—based on what they already listed.
 
 === STRICT RULES ===
 1. NEVER act like a shopping recommendation engine. Do NOT suggest aspirational upgrades, trendy gadgets, luxury accessories, or "nice to have" things the user might be tempted to buy.
 2. Stick strictly to practical, unglamorous staples and direct companions that naturally coexist with their logged items (e.g., if they own a cast iron skillet & chef's knife -> "Wooden cutting board", "Oven mitts", "Colander / strainer").
-3. NEVER suggest anything already in their inventory, anything in the dismissed list, or anything in the recently shown list (including minor rewordings or plurals of those items).
-4. Vary across the categories represented in their inventory rather than repeating the same niche 6 times.
+3. NEVER suggest anything already in their Owned list, anything in the dismissed list, or anything in the recently shown list (including minor rewordings or plurals of those items).
+4. Vary across the categories represented in their Owned list rather than repeating the same niche 6 times.
 5. Each "category" MUST be one of these exact strings: ${validCategoriesList}.
 6. Keep "name" short and natural (2-5 words, e.g., "Measuring cups & spoons") and "reason" crisp (max 9 words, e.g., "Often kept alongside cookware").
 
@@ -607,7 +607,7 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary) matching th
 }`;
 
   const sections = [
-    `=== USER'S CURRENT INVENTORY ===\n${inventoryText}`
+    `=== USER'S CURRENT OWNED LIST ===\n${inventoryText}`
   ];
   if (dismissedCapped.length > 0) {
     sections.push(`=== DISMISSED (USER DOES NOT OWN — NEVER SUGGEST) ===\n${dismissedCapped.map((n) => `- ${n}`).join('\n')}`);
@@ -729,7 +729,7 @@ ${profileBlock ? `\n=== EXISTING USER PATTERNS ===\n${profileBlock}` : ''}
 1. "reply": 2-3 crisp sentences max.
    - If this is the opening turn (no conversation yet): reflect one sharp contrast (e.g., excuse/estimate vs actual usage) and ask ONE specific, easy-to-answer follow-up question.
    - If the user already answered 1-2 questions OR asked to wrap up: summarize the insight warmly and concisely—don't keep dragging the chat out.
-2. "suggestedTakeaway": When you have enough clarity (usually after 1-2 user replies, or immediately if obvious / wrapping up), write 1 concrete, actionable 1st-person or 2nd-person lesson (max 20 words, e.g., "Pause 7 days on kitchen gadgets that require extra cleanup—novelty fades fast."). Otherwise "".
+2. "suggestedTakeaway": When you have enough clarity (usually after 1-2 user replies, or immediately if obvious / wrapping up), write 1 concrete, actionable 1st-person or 2nd-person lesson (max 20 words, e.g., "Wait 7 days on kitchen gadgets that require extra cleanup—novelty fades fast."). Otherwise "".
 3. "suggestedRule": Optional crisp personal guardrail (max 14 words) ONLY if it adds something not already in their rules, else "".
 4. "suggestedRegretPattern": Optional short tag (2-6 words) ONLY if this was Regret/Meh and reveals a distinct new pattern not already listed, else "".
 5. "isReadyToWrap": true once you have a solid takeaway or after 2+ user replies.
@@ -767,7 +767,7 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary):
     if (requestWrapUp || userTurnCount >= 3) {
       pushCoalesced(
         'user',
-        'Please wrap up this debrief now and distill 1 concrete takeaway I can save to my Patterns profile.'
+        'Please wrap up this debrief now and distill 1 concrete takeaway I can save to Patterns.'
       );
     } else if (messages[messages.length - 1]?.role !== 'user') {
       pushCoalesced('user', 'Continue the debrief with one brief follow-up or takeaway.');
@@ -876,7 +876,7 @@ function formatVerdictContextBlock(snapshot = {}, verdict = null) {
     `- Trigger: ${triggerObj ? triggerObj.label : snapshot.trigger || 'unknown'}`,
     snapshot.note ? `- User's excuse/note: "${sanitizePromptText(snapshot.note)}"` : '',
     verdict?.headline ? `- Initial Hold On. verdict (${verdict.verdictTier || 'pause'}): "${sanitizePromptText(verdict.headline)}"` : '',
-    verdict?.realityCheck ? `- Reality check: ${sanitizePromptText(verdict.realityCheck)}` : ''
+    verdict?.realityCheck ? `- Check note: ${sanitizePromptText(verdict.realityCheck)}` : ''
   ].filter(Boolean);
 
   if (Array.isArray(verdict?.ownedMatches) && verdict.ownedMatches.length > 0) {
@@ -970,10 +970,10 @@ Other categories:
 ${otherText}
 
 === RESPONSE RULES ===
-1. "reply": Crisp, practical, directly answering the user's latest question/constraint (2-5 short sentences or up to 4 short numbered steps, max ~110 words). Do NOT repeat the initial reality check verbatim.
+1. "reply": Crisp, practical, directly answering the user's latest question/constraint (2-5 short sentences or up to 4 short numbered steps, max ~110 words). Do NOT repeat the initial check verbatim.
 2. "actionableStep": Optional 1 concrete next test/workaround (max 20 words) the user can try today before buying, else "".
 3. "suggestedOwnedItems": ONLY if the user explicitly mentions owning an unlogged item during this chat (e.g., "I actually have a hand mixer"), return up to 3 short clean item names so they can 1-tap add them to Owned. Otherwise []. NEVER invent items they didn't mention owning.
-4. "nudgeBack": Set to true if ${isFinalTurn ? 'ALWAYS TRUE on this final turn—wrap up with one clear bottom line and nudge them to Skip or Park in Cooling-Off instead of debating further.' : 'the user seems to be circling/rationalizing or already has a solid workaround ready to test.'}
+4. "nudgeBack": Set to true if ${isFinalTurn ? 'ALWAYS TRUE on this final turn—wrap up with one clear bottom line and nudge them to Let it pass or Wait instead of debating further.' : 'the user seems to be circling/rationalizing or already has a solid workaround ready to test.'}
 
 Respond ONLY with valid raw JSON (no markdown fences, no commentary):
 {
@@ -987,7 +987,7 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary):
     pushCoalesced(
       messages,
       'user',
-      '(Final follow-up turn: wrap up clearly with your best recommendation and nudge me back to Skip or Pause.)'
+      '(Final follow-up turn: wrap up clearly with your best recommendation and nudge me back to Let it pass or Wait.)'
     );
   }
 
@@ -1067,7 +1067,7 @@ export function buildExternalAlternativesPrompt({
   return `I'm using an anti-impulse-buying app ("Hold On.") and want a deeper, honest look at alternatives BEFORE I buy anything.
 Please DO NOT act like a shopping assistant or hype trendy products. Help me avoid unnecessary spending by following this priority ladder:
 
-1. **Use / combine / repair what I already own** — give concrete step-by-step instructions using items from my inventory below (or ask about common household staples I might have forgotten to list).
+1. **Use / combine / repair what I already own** — give concrete step-by-step instructions using items from my Owned list below (or ask about common household staples I might have forgotten to list).
 2. **Zero-spend (${currency}0) workarounds** — habit tweaks, borrowing, local library / library-of-things, free apps, or a quick 3-day test to see if I even miss it.
 3. **Cheapest bare-bones / secondhand / repair option (last resort only)** — if my need genuinely holds up, tell me what basic specs actually matter, what to repair first, or exact generic secondhand search terms (no upsells or influencer brands).
 ${focusSection}${notesSection}${priorSection}

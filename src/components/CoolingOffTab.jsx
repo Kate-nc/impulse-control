@@ -55,7 +55,7 @@ export function CoolingOffTab({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">Cooling-Off List</h2>
+          <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">Waiting</h2>
           <p className="text-xs text-stone-600 dark:text-zinc-400">
             Let the dopamine fade before you spend a penny.
             {readyCount > 0 ? ` ${readyCount} ready to decide!` : ''}
@@ -68,16 +68,16 @@ export function CoolingOffTab({
           <div className="w-12 h-12 rounded-2xl bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400 flex items-center justify-center mx-auto">
             <Icon name="clock" className="w-6 h-6" />
           </div>
-          <h3 className="font-bold text-zinc-900 dark:text-white">No items in cooldown</h3>
+          <h3 className="font-bold text-zinc-900 dark:text-white">Nothing waiting right now</h3>
           <p className="text-xs text-stone-600 dark:text-zinc-400 max-w-xs mx-auto">
-            Next time you’re tempted to impulse buy, run a Reality Check or use Quick 72h Pause to park it here.
+            Next time you’re tempted to impulse buy, run a Check or use Quick 3-day wait to hold it here.
           </p>
           <button
             type="button"
             onClick={onGoToCheck}
             className="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold"
           >
-            Check an Impulse Buy
+            Check an item
           </button>
         </div>
       ) : (
@@ -275,10 +275,10 @@ export function CoolingOffTab({
                                   }`}
                                 >
                                   {item.verdictSummary.verdictTier === 'skip'
-                                    ? 'Strong Skip'
+                                    ? 'Let it pass'
                                     : item.verdictSummary.verdictTier === 'reasonable'
-                                      ? 'Urgent Need'
-                                      : 'Pause & Test'}
+                                      ? 'Fair buy'
+                                      : 'Wait first'}
                                 </span>
                               )}
                               <p className="font-semibold text-zinc-800 dark:text-zinc-200">
@@ -330,7 +330,7 @@ export function CoolingOffTab({
                               onClick={() => setExpandedIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
                               className="text-[11px] font-bold text-stone-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white underline"
                             >
-                              {isExpanded ? 'Hide reality check' : 'Re-read saved reality check'}
+                              {isExpanded ? 'Hide check' : 'Re-read saved check'}
                             </button>
                           </>
                         )}
@@ -344,7 +344,7 @@ export function CoolingOffTab({
                         className="flex-1 min-w-[170px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5"
                       >
                         <Icon name="check" className="w-3.5 h-3.5" />
-                        <span>Urge Gone — Mark Skipped!</span>
+                        <span>Let it pass · keep {formatMoney(item.price, currency)}</span>
                       </button>
                       <button
                         type="button"
@@ -385,7 +385,7 @@ export function CoolingOffTab({
                       <button
                         type="button"
                         onClick={() => onDiscard(item)}
-                        title="Discard without logging to Stats"
+                        title="Discard without logging to Kept"
                         aria-label={`Discard ${item.name} without logging`}
                         className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition"
                       >

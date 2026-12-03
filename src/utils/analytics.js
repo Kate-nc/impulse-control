@@ -179,9 +179,19 @@ export function mergeBackupData(prevState, parsed, mode, defaultSettings) {
     if (parsed.settings?.model && !parsed.settings?.models?.gemini) {
       mergedModels.gemini = parsed.settings.model;
     }
+    const importedWage = Number(parsed.settings.hourlyWage);
+    const hourlyWageConfirmed =
+      typeof parsed.settings.hourlyWageConfirmed === 'boolean'
+        ? parsed.settings.hourlyWageConfirmed
+        : Number.isFinite(importedWage) && importedWage !== 20
+          ? true
+          : typeof base?.hourlyWageConfirmed === 'boolean'
+            ? base.hourlyWageConfirmed
+            : Boolean(defaultSettings?.hourlyWageConfirmed);
     return {
       ...base,
       ...parsed.settings,
+      hourlyWageConfirmed,
       models: mergedModels
     };
   };

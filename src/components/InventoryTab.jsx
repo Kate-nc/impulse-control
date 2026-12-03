@@ -62,16 +62,16 @@ export function InventoryTab({
   }, [quickAddCategory, inventory]);
 
   const showSuggestionsCard =
-    inventory.length > 0 || suggestions.length > 0 || dismissedCount > 0 || isRefreshingSuggestions;
+    inventory.length > 0 || isRefreshingSuggestions;
 
   return (
     <div className="space-y-6">
       {/* Add Custom Item */}
       <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 shadow-sm space-y-4">
         <div>
-          <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">What I Already Own</h2>
+          <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">Owned</h2>
           <p className="text-xs text-stone-600 dark:text-zinc-400">
-            Log what you already have—even everyday basics like pens, notebooks, or a kettle—so reality checks can spot duplicates and suggest DIY alternatives.
+            Log what you already have—even everyday basics like pens, notebooks, or a kettle—so checks can spot duplicates and suggest DIY alternatives.
           </p>
         </div>
 
@@ -152,8 +152,8 @@ export function InventoryTab({
                 disabled={isRefreshingSuggestions || inventory.length === 0}
                 title={
                   hasAnyApiKey
-                    ? `Generate fresh suggestions with ${activeProviderName} based on your inventory`
-                    : 'Shuffle offline suggestions based on your inventory'
+                    ? `Generate fresh suggestions with ${activeProviderName} based on Owned`
+                    : 'Shuffle built-in suggestions based on Owned'
                 }
                 className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-amber-300/90 dark:border-amber-800 text-amber-950 dark:text-amber-200 text-xs font-bold hover:bg-amber-100/70 dark:hover:bg-amber-900/50 disabled:opacity-50 disabled:cursor-not-allowed transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
               >
@@ -219,7 +219,7 @@ export function InventoryTab({
             </div>
           ) : (
             <p className="text-xs text-amber-900/80 dark:text-amber-200/80 py-2">
-              All caught up for now — tap <span className="font-bold">Refresh</span> to generate new ideas based on your inventory.
+              All caught up for now — tap <span className="font-bold">Refresh</span> to generate new ideas based on your Owned list.
             </p>
           )}
 
@@ -227,7 +227,7 @@ export function InventoryTab({
             <span>
               {hasAnyApiKey
                 ? `Refresh uses ${activeProviderName} to suggest unlogged staples.`
-                : 'Offline mode · Add an AI key in Settings for tailored suggestions.'}
+                : 'Built-in coach · Add an AI key in Settings for tailored suggestions.'}
             </span>
             {dismissedCount > 0 && onResetDismissed && (
               <button
@@ -246,7 +246,7 @@ export function InventoryTab({
       <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-stone-200 dark:border-zinc-800 p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">
-            Your Saved Inventory ({inventory.length})
+            Owned ({inventory.length})
           </h3>
           <div className="relative">
             <Icon
@@ -254,7 +254,7 @@ export function InventoryTab({
               className="w-3.5 h-3.5 text-stone-500 dark:text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"
             />
             <label htmlFor="owned-search" className="sr-only">
-              Search your inventory
+              Search Owned
             </label>
             <input
               id="owned-search"
@@ -288,7 +288,9 @@ export function InventoryTab({
 
         {filteredInventory.length === 0 ? (
           <p className="text-xs text-stone-600 dark:text-zinc-400 py-4 text-center">
-            No matching items found. Add an item above or open Quick-Add below!
+            {inventory.length === 0
+              ? 'Nothing logged yet. Add items you already have above, or tap common staples below.'
+              : 'No matching items found. Try another search or add an item above.'}
           </p>
         ) : (
           <div className="divide-y divide-stone-100 dark:divide-zinc-800">

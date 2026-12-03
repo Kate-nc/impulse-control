@@ -25,14 +25,8 @@ import {
   buildRealityCheckMessages,
   MAX_ALTERNATIVES_CHAT_TURNS
 } from './api/prompt.js';
-import {
-  computeHistoryInsights,
-  getActionableRegretCheckIns,
-  getPendingRegretCheckIns,
-  getUpcomingRegretCheckIns,
-  mergeBackupData,
-  REGRET_OPTIONS
-} from './utils/analytics.js';
+import { computeHistoryInsights, getActionableRegretCheckIns, getPendingRegretCheckIns, getUpcomingRegretCheckIns, mergeBackupData, REGRET_OPTIONS } from './utils/analytics.js';
+import { inferCategory } from './utils/category.js';
 import { downloadThirtyDayCheckInIcs, formatMoney, normalizeSafeUrl } from './utils/format.js';
 import { mergeProfiles, normalizeProfile } from './utils/profileImport.js';
 import { Icon } from './components/Icon.jsx';
@@ -102,8 +96,10 @@ export default function App() {
   // Reality Check form & verdict state (kept at App level so switching tabs doesn't wipe drafts)
   const [itemName, setItemName] = useState('');
   const [itemPrice, setItemPrice] = useState('');
-  const [itemCategory, setItemCategory] = useState('Kitchen & Home');
-  const [itemTrigger, setItemTrigger] = useState('boredom');
+  const [itemCategory, setItemCategory] = useState('');
+  const [categoryPickedManually, setCategoryPickedManually] = useState(false);
+  const [itemTrigger, setItemTrigger] = useState('');
+  const [formErrors, setFormErrors] = useState({ category: '', trigger: '' });
   const [itemNote, setItemNote] = useState('');
   const [itemUrl, setItemUrl] = useState('');
   const [itemUsesPerYear, setItemUsesPerYear] = useState('');
@@ -324,11 +320,37 @@ export default function App() {
     }
   };
 
+  const handleItemNameChange = (nextName) => {
+    setItemName(nextName);
+    if (!categoryPickedManually) {
+      const suggested = inferCategory(nextName);
+      setItemCategory(suggested);
+      if (suggested) {
+        setFormErrors((prev) => (prev.category ? { ...prev, category: '' } : prev));
+      }
+    }
+  };
+
+  const handleSelectCategory = (cat) => {
+    setItemCategory(cat);
+    setCategoryPickedManually(true);
+    setFormErrors((prev) => (prev.category ? { ...prev, category: '' } : prev));
+  };
+
+  const handleSelectTrigger = (triggerId) => {
+    setItemTrigger(triggerId);
+    setFormErrors((prev) => (prev.trigger ? { ...prev, trigger: '' } : prev));
+  };
+
   const clearCheckForm = () => {
     setVerdict(null);
     resetAlternativesChat();
     setItemName('');
     setItemPrice('');
+    setItemCategory('');
+    setCategoryPickedManually(false);
+    setItemTrigger('');
+    setFormErrors({ category: '', trigger: '' });
     setItemNote('');
     setItemUrl('');
     setItemUsesPerYear('');
@@ -471,11 +493,11 @@ export default function App() {
         }
       });
       const statusLabel = err.status ? `HTTP ${err.status}` : 'Error';
-      showToast(`${failedProviderName} failed (${statusLabel}) — used Smart Offline Mode.`, 'rose');
+      showToast(`${failedProviderName} failed (${statusLabel}) — used the built-in coach.`, 'rose');
       scrollToVerdict();
     } catch (err) {
       if (err?.name === 'AbortError') {
-        showToast('Reality check cancelled.', 'dark');
+        showToast('Check cancelled.', 'dark');
         return;
       }
       console.error('Unexpected AI error, falling back to local engine:', err);
@@ -494,7 +516,7 @@ export default function App() {
           hint: err?.hint || 'Open Settings and click "Test Connection" to inspect the API response.'
         }
       });
-      showToast('AI check failed — used Smart Offline Mode.', 'rose');
+      showToast('AI check failed — used the built-in coach.', 'rose');
       scrollToVerdict();
     } finally {
       if (abortControllerRef.current === controller) abortControllerRef.current = null;
@@ -508,7 +530,7 @@ export default function App() {
     const lower = trimmed.toLowerCase();
     const exists = state.inventory.some((i) => i.name.toLowerCase() === lower);
     if (exists) {
-      showToast(`"${trimmed}" is already in your inventory.`, 'dark');
+      showToast(`"${trimmed}" is already in Owned.`, 'dark');
       return false;
     }
     setState((prev) => ({
@@ -535,7 +557,7 @@ export default function App() {
       (i) => i.id !== id && i.name.toLowerCase() === trimmed.toLowerCase()
     );
     if (duplicate) {
-      showToast(`"${trimmed}" is already in your inventory.`, 'rose');
+      showToast(`"${trimmed}" is already in Owned.`, 'rose');
       return false;
     }
     setState((prev) => ({
@@ -567,6 +589,7 @@ export default function App() {
   );
 
   const displayedInventorySuggestions = useMemo(() => {
+    if (state.inventory.length === 0) return [];
     const ownedSet = new Set(state.inventory.map((i) => i.name.trim().toLowerCase()));
     const dismissedSet = new Set(dismissedSuggestions.map((n) => n.trim().toLowerCase()));
 
@@ -721,12 +744,12 @@ export default function App() {
       const statusLabel = err?.status ? `HTTP ${err.status}` : 'Error';
       console.error('AI inventory suggestions failed, using offline fallback:', err, result.attempts);
       applyLocalRefresh();
-      showToast(`${failedProviderName} failed (${statusLabel}) — refreshed with offline suggestions.`, 'rose');
+      showToast(`${failedProviderName} failed (${statusLabel}) — refreshed with built-in suggestions.`, 'rose');
     } catch (err) {
       if (err?.name === 'AbortError') return;
       console.error('Unexpected AI inventory suggestion error:', err);
       applyLocalRefresh();
-      showToast('AI refresh failed — used offline suggestions.', 'rose');
+      showToast('AI refresh failed — used built-in suggestions.', 'rose');
     } finally {
       if (suggestionsAbortRef.current === controller) suggestionsAbortRef.current = null;
       setIsRefreshingSuggestions(false);
@@ -739,13 +762,17 @@ export default function App() {
       showToast('Enter an item name and price first.', 'rose');
       return;
     }
+    // Quick wait allows saving without forcing category/trigger selection first;
+    // fall back to the inferred category (else 'Other') and 'boredom' only at save time, never as a visible pre-selection.
+    const resolvedCategory = snap.category || inferCategory(snap.name) || 'Other';
+    const resolvedTrigger = snap.trigger || 'boredom';
     const addedAt = Date.now();
     const newEntry = {
       id: 'cool-' + addedAt + '-' + Math.random().toString(36).slice(2, 5),
       name: snap.name,
       price: snap.price,
-      category: snap.category,
-      trigger: snap.trigger,
+      category: resolvedCategory,
+      trigger: resolvedTrigger,
       note: snap.note || '',
       url: snap.url || '',
       estimatedUses: snap.estimatedUses || 0,
@@ -772,7 +799,8 @@ export default function App() {
     setState((prev) => ({ ...prev, coolingList: [newEntry, ...prev.coolingList] }));
     clearCheckForm();
     setActiveTab('cooling');
-    showToast(`Parked for ${durationHours === 168 ? '7 days' : durationHours + 'h'}!`, 'emerald');
+    const waitLabel = durationHours === 168 ? '7 days' : durationHours === 72 ? '3 days' : `${durationHours}h`;
+    showToast(`Added to Waiting for ${waitLabel}!`, 'emerald');
   };
 
   const discardCoolingItem = (item) => {
@@ -780,7 +808,7 @@ export default function App() {
       ...prev,
       coolingList: prev.coolingList.filter((c) => c.id !== item.id)
     }));
-    showToast(`Removed "${item.name}" from Cooling-Off.`, 'dark', {
+    showToast(`Removed "${item.name}" from Waiting.`, 'dark', {
       label: 'Undo',
       onClick: () => {
         setState((prev) => ({ ...prev, coolingList: [item, ...prev.coolingList] }));
@@ -797,6 +825,16 @@ export default function App() {
       showToast('Enter a valid price above 0.', 'rose');
       return;
     }
+    const missingCategory = !snapshot.category;
+    const missingTrigger = !snapshot.trigger;
+    if (missingCategory || missingTrigger) {
+      setFormErrors({
+        category: missingCategory ? 'Pick the closest category' : '',
+        trigger: missingTrigger ? "Be honest: what's behind this one?" : ''
+      });
+      return;
+    }
+    setFormErrors({ category: '', trigger: '' });
     const overdue = getActionableRegretCheckIns(state.history, Date.now(), 30);
     if (overdue.length > 0) {
       setCheckInModalState({
@@ -839,7 +877,7 @@ export default function App() {
     if (!itemObj) clearCheckForm();
 
     if (outcome === 'skipped') {
-      showToast(`Nice! You just saved ${formatMoney(target.price, state.settings.currency)}!`, 'emerald');
+      showToast(`Nice! You kept ${formatMoney(target.price, state.settings.currency)}!`, 'emerald');
     } else {
       setRecentPurchaseBanner(record);
       const alreadyOwned = state.inventory.some((i) => i.name.toLowerCase() === target.name.toLowerCase());
@@ -904,7 +942,7 @@ export default function App() {
 
     if (rating) {
       const opt = REGRET_OPTIONS.find((r) => r.id === rating);
-      showToast(`Check-in saved (${opt ? opt.label : rating}) — future reality checks updated!`, 'emerald');
+      showToast(`Check-in saved (${opt ? opt.label : rating}) — future checks updated!`, 'emerald');
     }
 
     const currentModal = checkInModalState;
@@ -987,7 +1025,7 @@ export default function App() {
     const lower = cleaned.toLowerCase();
     const existingList = Array.isArray(userProfile[field]) ? userProfile[field] : [];
     if (existingList.some((item) => item.toLowerCase() === lower)) {
-      showToast(`"${cleaned}" is already in your Patterns.`, 'dark');
+      showToast(`"${cleaned}" is already in Patterns.`, 'dark');
       return;
     }
     setState((prev) => {
@@ -999,7 +1037,7 @@ export default function App() {
         profile: { ...current, [field]: [...list, cleaned], updatedAt: Date.now() }
       };
     });
-    showToast(`Added "${cleaned}" to your Patterns.`, 'emerald');
+    showToast(`Added "${cleaned}" to Patterns.`, 'emerald');
   };
 
   const removeProfileListItem = (field, value) => {
@@ -1023,7 +1061,7 @@ export default function App() {
     if (!cleaned) return;
     const lower = cleaned.toLowerCase();
     if (userProfile.learnedTakeaways.some((t) => t.text.toLowerCase() === lower)) {
-      showToast('That lesson is already saved in My Patterns.', 'dark');
+      showToast('That lesson is already saved in Patterns.', 'dark');
       return;
     }
     setState((prev) => {
@@ -1044,7 +1082,7 @@ export default function App() {
         }
       };
     });
-    showToast('Lesson saved to My Patterns!', 'emerald');
+    showToast('Lesson saved to Patterns!', 'emerald');
   };
 
   const removeProfileTakeaway = (id) => {
@@ -1101,7 +1139,7 @@ export default function App() {
         }
       };
     });
-    showToast('Debrief lesson added to My Patterns!', 'emerald');
+    showToast('Debrief lesson added to Patterns!', 'emerald');
   };
 
   const applyExternalProfileImport = ({ profile: incomingProfile, pastPurchases = [], mode = 'merge' }) => {
@@ -1134,8 +1172,8 @@ export default function App() {
       freshSeeds.length > 0 ? ` + ${freshSeeds.length} past purchase${freshSeeds.length === 1 ? '' : 's'}` : '';
     showToast(
       mode === 'replace'
-        ? `Patterns profile replaced${seedNote}!`
-        : `Patterns profile merged${seedNote}!`,
+        ? `Patterns replaced${seedNote}!`
+        : `Patterns merged${seedNote}!`,
       'emerald'
     );
   };
@@ -1166,7 +1204,7 @@ export default function App() {
       });
       if (result.ok && result.summary) {
         updateProfile({ aiBaselineSummary: result.summary });
-        showToast('Personal coaching summary updated!', 'emerald');
+        showToast('Coaching summary updated!', 'emerald');
       } else {
         showToast(result.error?.message || 'Could not synthesize summary right now.', 'rose');
       }
@@ -1281,8 +1319,7 @@ export default function App() {
         autoFailover: prev.settings.autoFailover
       }
     }));
-    setVerdict(null);
-    resetAlternativesChat();
+    clearCheckForm();
     setCheckInModalState(null);
     setRecentPurchaseBanner(null);
     setSuggestionsBatch(null);
@@ -1290,7 +1327,7 @@ export default function App() {
     localRefreshSeedRef.current = 0;
     setIsRefreshingSuggestions(false);
     setIsSynthesizingSummary(false);
-    showToast('All items, timers, patterns, and stats cleared (API keys kept).', 'dark');
+    showToast('All Owned items, Waiting timers, Patterns, and Kept history cleared (API keys kept).', 'dark');
   };
 
   const updateSettings = (patch) => {
@@ -1352,7 +1389,7 @@ export default function App() {
     { id: 'check', label: 'Check', icon: 'flame' },
     {
       id: 'cooling',
-      label: `Cooling-Off (${state.coolingList.length})`,
+      label: `Waiting (${state.coolingList.length})`,
       icon: 'clock',
       readyCount: readyCoolingCount
     },
@@ -1360,7 +1397,7 @@ export default function App() {
     { id: 'patterns', label: 'Patterns', icon: 'compass' },
     {
       id: 'stats',
-      label: 'Stats',
+      label: 'Kept',
       icon: 'piggy',
       alertCount: pendingRegretCheckIns.length
     }
@@ -1370,7 +1407,7 @@ export default function App() {
     { id: 'check', label: 'Check', icon: 'flame' },
     {
       id: 'cooling',
-      label: 'Cooling-Off',
+      label: 'Waiting',
       icon: 'clock',
       badge: state.coolingList.length,
       readyCount: readyCoolingCount
@@ -1379,7 +1416,7 @@ export default function App() {
     { id: 'patterns', label: 'Patterns', icon: 'compass' },
     {
       id: 'stats',
-      label: 'Stats',
+      label: 'Kept',
       icon: 'piggy',
       badge: pendingRegretCheckIns.length,
       badgeTone: 'amber'
@@ -1416,7 +1453,7 @@ export default function App() {
                 Hold On.
               </h1>
               <p className="text-[11px] font-medium text-stone-600 dark:text-zinc-400 mt-0.5 truncate">
-                De-influencing &amp; impulse pause
+                Think before you buy
               </p>
             </div>
           </div>
@@ -1428,38 +1465,26 @@ export default function App() {
               className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <Icon name="piggy" className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>{formatMoney(allTimeSaved, state.settings.currency)} saved</span>
+              <span>{formatMoney(allTimeSaved, state.settings.currency)} kept</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('settings')}
-              title={
-                hasAnyApiKey
-                  ? `${activeProviderMeta?.name || 'AI'} Live (${activeModel})${
-                      configuredProviders.length > 1 && state.settings.autoFailover
-                        ? ' • Auto-failover ready'
-                        : ''
-                    }`
-                  : 'Add Claude or Gemini API Key'
-              }
-              aria-label={
-                hasAnyApiKey
-                  ? `${activeProviderMeta?.name || 'AI'} Live — open Settings`
-                  : 'Add AI API Key in Settings'
-              }
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
-                hasAnyApiKey
-                  ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60'
-              }`}
-            >
-              <Icon name="sparkles" className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {hasAnyApiKey ? `${activeProviderMeta?.shortName || 'AI'} Live` : 'Add AI Key'}
-              </span>
-              <span className="sm:hidden">{hasAnyApiKey ? activeProviderMeta?.shortName || 'AI' : 'Key'}</span>
-            </button>
+            {hasAnyApiKey && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('settings')}
+                title={`${activeProviderMeta?.name || 'AI'} Live (${activeModel})${
+                  configuredProviders.length > 1 && state.settings.autoFailover
+                    ? ' • Auto-failover ready'
+                    : ''
+                }`}
+                aria-label={`${activeProviderMeta?.name || 'AI'} Live — open Settings`}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100"
+              >
+                <Icon name="sparkles" className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{`${activeProviderMeta?.shortName || 'AI'} Live`}</span>
+                <span className="sm:hidden">{activeProviderMeta?.shortName || 'AI'}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1575,13 +1600,15 @@ export default function App() {
             recentPurchaseBanner={recentPurchaseBanner}
             form={{
               itemName,
-              setItemName,
+              setItemName: handleItemNameChange,
               itemPrice,
               setItemPrice,
               itemCategory,
-              setItemCategory,
+              setItemCategory: handleSelectCategory,
+              isCategorySuggested: Boolean(itemCategory) && !categoryPickedManually,
               itemTrigger,
-              setItemTrigger,
+              setItemTrigger: handleSelectTrigger,
+              formErrors,
               itemNote,
               setItemNote,
               itemUrl,
@@ -1614,7 +1641,22 @@ export default function App() {
             onOpenCheckIn={openCheckInModal}
             onDismissRecentPurchase={() => setRecentPurchaseBanner(null)}
             onDownloadThirtyDayReminder={() => showToast('Day-30 check-in calendar reminder (.ics) downloaded!', 'emerald')}
-            onDismissOnboarding={() => setState((prev) => ({ ...prev, onboardingDismissed: true }))}
+            onConfirmHourlyWage={(nextWage, { skipped = false } = {}) => {
+              const parsed = parseFloat(nextWage);
+              const valid = Number.isFinite(parsed) && parsed >= 1 ? parsed : hourlyWage;
+              setState((prev) => ({
+                ...prev,
+                onboardingDismissed: true,
+                settings: {
+                  ...prev.settings,
+                  hourlyWage: valid,
+                  hourlyWageConfirmed: true
+                }
+              }));
+              if (!skipped) {
+                showToast(`Hourly wage saved (${state.settings.currency}${valid}/hr).`, 'emerald');
+              }
+            }}
             onOpenPatterns={() => setActiveTab('patterns')}
             onOpenSettings={() => setActiveTab('settings')}
             showToast={showToast}

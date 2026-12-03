@@ -15,7 +15,7 @@ export function RegretCheckInCard({ items, currency, onOpenCheckIn, onRate }) {
             </h3>
             <p className="text-[11px] text-amber-900/80 dark:text-amber-200/70">
               Time to account for how {items.length === 1 ? 'this purchase is' : 'these purchases are'} actually going.
-              Honest check-ins sharpen future reality checks.
+              Honest check-ins sharpen future checks.
             </p>
           </div>
         </div>
