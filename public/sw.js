@@ -1,24 +1,32 @@
 const CACHE_NAME = 'holdon-static-v4';
 
+const SHELL_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icon.svg',
+  './icon-192.png',
+  './icon-512.png'
+];
+
+const FONT_ASSETS = [
+  './fonts/fraunces-600-latin.woff2',
+  './fonts/fraunces-600-latin-ext.woff2',
+  './fonts/nunito-sans-latin.woff2',
+  './fonts/nunito-sans-latin-ext.woff2'
+];
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) =>
-        cache.addAll([
-          './',
-          './index.html',
-          './manifest.json',
-          './icon.svg',
-          './icon-192.png',
-          './icon-512.png',
-          './fonts/fraunces-600-latin.woff2',
-          './fonts/fraunces-600-latin-ext.woff2',
-          './fonts/nunito-sans-latin.woff2',
-          './fonts/nunito-sans-latin-ext.woff2'
-        ])
-      )
-      .catch(() => {})
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const assets = [...SHELL_ASSETS, ...FONT_ASSETS];
+      const results = await Promise.allSettled(assets.map((url) => cache.add(url)));
+      results.forEach((result, idx) => {
+        if (result.status === 'rejected') {
+          console.warn(`[Hold On. SW] Failed to precache ${assets[idx]}:`, result.reason);
+        }
+      });
+    })
   );
   self.skipWaiting();
 });

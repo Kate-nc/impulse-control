@@ -27,7 +27,7 @@ const VERDICT_TIER_STYLES = {
   },
   reasonable: {
     label: 'Fair buy',
-    badgeClass: 'bg-surface text-ink border border-line',
+    badgeClass: 'bg-surface text-ink border border-line-strong',
     icon: 'check'
   }
 };
@@ -74,9 +74,11 @@ export function RealityCheckTab({
   isAnalyzing,
   verdict,
   verdictRef,
+  hasStashedVerdict = false,
   keptMoment,
   onDismissKeptMoment,
   onEditVerdictForm,
+  onRestoreVerdict,
   alternativesChat,
   onSendAlternativesMessage,
   onCancelAlternativesChat,
@@ -105,7 +107,11 @@ export function RealityCheckTab({
   const step = form.checkStep || 1;
   const setStep = form.setCheckStep || (() => {});
   const stepHeadingRef = useRef(null);
+  const keptButtonRef = useRef(null);
+  const stickyBarRef = useRef(null);
+  const triggerRefs = useRef([]);
   const hasMountedStepRef = useRef(false);
+  const wasKeptMomentRef = useRef(false);
 
   const chatMessagesCount = alternativesChat?.messages?.length || 0;
 
@@ -125,6 +131,7 @@ export function RealityCheckTab({
     setWagePromptDraft(String(hourlyWage));
   }, [hourlyWage]);
 
+  // Focus step heading when navigating between steps
   useEffect(() => {
     if (!hasMountedStepRef.current) {
       hasMountedStepRef.current = true;
@@ -134,6 +141,72 @@ export function RealityCheckTab({
       stepHeadingRef.current?.focus();
     }
   }, [step]);
+
+  // Move focus to the Verdict headline when a verdict arrives
+  useEffect(() => {
+    if (verdict && verdict.snapshot) {
+      const id = requestAnimationFrame(() => {
+        verdictRef?.current?.focus({ preventScroll: true });
+      });
+      return () => cancelAnimationFrame(id);
+    }
+    return undefined;
+  }, [verdict, verdictRef]);
+
+  // Focus kept celebration when shown, and restore focus to step-1 heading when dismissed
+  useEffect(() => {
+    if (keptMoment) {
+      wasKeptMomentRef.current = true;
+      const id = requestAnimationFrame(() => {
+        keptButtonRef.current?.focus();
+      });
+      return () => cancelAnimationFrame(id);
+    }
+    if (wasKeptMomentRef.current && !verdict && !isAnalyzing) {
+      wasKeptMomentRef.current = false;
+      const id = requestAnimationFrame(() => {
+        stepHeadingRef.current?.focus();
+      });
+      return () => cancelAnimationFrame(id);
+    }
+    return undefined;
+  }, [keptMoment, verdict, isAnalyzing]);
+
+  // Reserve scroll-padding-bottom & snackbar offset for the sticky mobile verdict bar (WCAG 2.4.11)
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!verdict || !verdict.snapshot) {
+      root.style.removeProperty('--sticky-bar-offset');
+      root.style.removeProperty('scroll-padding-bottom');
+      return undefined;
+    }
+
+    const updateOffsets = () => {
+      const isMobile = window.innerWidth < 768;
+      const barEl = stickyBarRef.current;
+      if (!isMobile || !barEl) {
+        root.style.setProperty('--sticky-bar-offset', '0px');
+        root.style.removeProperty('scroll-padding-bottom');
+        return;
+      }
+      const barHeight = Math.ceil(barEl.getBoundingClientRect().height);
+      const navHeight = 76;
+      root.style.setProperty('--sticky-bar-offset', `${barHeight + 8}px`);
+      root.style.scrollPaddingBottom = `${barHeight + navHeight + 16}px`;
+    };
+
+    updateOffsets();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateOffsets) : null;
+    if (ro && stickyBarRef.current) ro.observe(stickyBarRef.current);
+    window.addEventListener('resize', updateOffsets);
+
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', updateOffsets);
+      root.style.removeProperty('--sticky-bar-offset');
+      root.style.removeProperty('scroll-padding-bottom');
+    };
+  }, [verdict]);
 
   const numericPrice = Math.max(0, parseFloat(form.itemPrice) || 0);
   const hoursWorked = numericPrice / hourlyWage;
@@ -191,6 +264,29 @@ export function RealityCheckTab({
     setStep(2);
   };
 
+  const handleStepperFormSubmit = (e) => {
+    if (step === 1) {
+      e.preventDefault();
+      handleAdvanceToStep2();
+      return;
+    }
+    onSubmit(e);
+  };
+
+  const handleTriggerKeyDown = (e, idx) => {
+    let nextIdx = -1;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      nextIdx = (idx + 1) % TRIGGERS.length;
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      nextIdx = (idx - 1 + TRIGGERS.length) % TRIGGERS.length;
+    }
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      form.setItemTrigger(TRIGGERS[nextIdx].id);
+      triggerRefs.current[nextIdx]?.focus();
+    }
+  };
+
   const verdictStarterChips = (() => {
     const category = verdict?.snapshot?.category;
     const pack = category ? QUICK_ADD_PACKS[category] : null;
@@ -213,10 +309,11 @@ export function RealityCheckTab({
   const verdictBudgetUsedPct =
     monthlyBudget > 0 ? Math.min(100, (thisMonthSpent / monthlyBudget) * 100) : 0;
 
-  // Kept Moment Celebration (brief, non-blocking, tap to skip)
+  // Kept Moment Celebration (brief, non-blocking, tap to skip; status announced via App live region)
   if (keptMoment) {
     return (
       <button
+        ref={keptButtonRef}
         type="button"
         onClick={onDismissKeptMoment}
         aria-label={`Kept ${formatMoney(keptMoment.price, keptMoment.currency)}, ${formatHours(keptMoment.hoursWorked)} of your life. Tap to continue.`}
@@ -261,7 +358,7 @@ export function RealityCheckTab({
     );
   }
 
-  // Verdict View (one-screen top + sticky decision bar + "Talk it through" disclosure)
+  // Verdict View (one-screen top + slim sticky decision bar + "Talk it through" disclosure)
   if (verdict && verdict.snapshot) {
     const firstMatchItems = firstOwnedMatch
       ? Array.isArray(firstOwnedMatch.items) && firstOwnedMatch.items.length > 0
@@ -273,7 +370,7 @@ export function RealityCheckTab({
     const firstMatchTypeLabel = firstOwnedMatch ? MATCH_TYPE_LABELS[firstOwnedMatch.matchType] || null : null;
 
     return (
-      <div ref={verdictRef} className="space-y-4 animate-fadeIn scroll-mt-20">
+      <div className="space-y-4 animate-fadeIn scroll-mt-20">
         {/* API Error Notice stays outside the disclosure */}
         {verdict.apiError && (
           <div
@@ -334,24 +431,18 @@ export function RealityCheckTab({
           </span>
         </div>
 
-        {/* Verdict Headline + Quiet Provider Line */}
+        {/* Verdict Headline (receives programmatic focus when verdict arrives) + Quiet Provider Line */}
         <div className="space-y-1.5">
-          <h2 className="font-display text-[32px] sm:text-[38px] text-ink leading-[1.08]">
+          <h2
+            ref={verdictRef}
+            tabIndex={-1}
+            className="font-display text-[32px] sm:text-[38px] text-ink leading-[1.08] outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg"
+          >
             {verdict.headline}
           </h2>
           <div className="text-[13px] font-semibold text-soft">
             {verdict.isOfflineFallback ? (
-              verdict.apiError ? (
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="underline hover:text-ink transition"
-                >
-                  AI unavailable · used built-in coach
-                </button>
-              ) : (
-                <span>Built-in coach</span>
-              )
+              <span>{verdict.apiError ? 'AI unavailable · used built-in coach' : 'Built-in coach'}</span>
             ) : (
               <span>
                 {AI_PROVIDERS[verdict.providerUsed]?.shortName || activeProviderName} ·{' '}
@@ -484,7 +575,7 @@ export function RealityCheckTab({
 
               {/* Check what you already own (Quick-add + starter chips + re-check) */}
               {ownedMatches.length === 0 && verdict.inventoryPrompt && (
-                <div className="bg-surface border border-dashed border-line rounded-[20px] p-4 space-y-3">
+                <div className="bg-surface border border-dashed border-line-strong rounded-[20px] p-4 space-y-3">
                   <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
                     <Icon name="box" className="w-5 h-5 text-moss shrink-0" />
                     <span>Check what you already own</span>
@@ -502,7 +593,7 @@ export function RealityCheckTab({
                           className={`min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-semibold border transition inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                             chip.alreadyOwned
                               ? 'bg-ground/40 text-moss border-leaf cursor-default'
-                              : 'bg-surface text-ink border-line hover:border-moss'
+                              : 'bg-surface text-ink border-line-strong hover:border-moss'
                           }`}
                         >
                           <Icon name={chip.alreadyOwned ? 'check' : 'plus'} className="w-4 h-4" />
@@ -522,7 +613,7 @@ export function RealityCheckTab({
                       value={quickOwnedDraft}
                       onChange={(e) => setQuickOwnedDraft(e.target.value)}
                       placeholder={`Add something you own to ${verdict.snapshot.category}...`}
-                      className="flex-1 min-h-[46px] px-3.5 py-2 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                      className="flex-1 min-h-[46px] px-3.5 py-2 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                     />
                     <button
                       type="submit"
@@ -620,8 +711,11 @@ export function RealityCheckTab({
           )}
         </div>
 
-        {/* Sticky Decision Bar */}
-        <div className="sticky bottom-[calc(4.6rem+env(safe-area-inset-bottom))] md:static z-20 -mx-4 px-4 pt-3 pb-2 bg-ground/95 backdrop-blur-md border-t border-line md:mx-0 md:px-0 md:pt-2 md:pb-0 md:border-t-0 md:bg-transparent space-y-2">
+        {/* Slim Sticky Decision Bar (two primary choices only) */}
+        <div
+          ref={stickyBarRef}
+          className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] md:static z-20 -mx-4 px-4 pt-3 pb-3 bg-ground/95 backdrop-blur-md border-t border-line md:mx-0 md:px-0 md:pt-2 md:pb-0 md:border-t-0 md:bg-transparent space-y-2"
+        >
           <button
             type="button"
             onClick={() => onLogDecision('skipped')}
@@ -641,7 +735,7 @@ export function RealityCheckTab({
                 : `Wait ${recommendedWaitLabel}`
             }
             onClick={() => onParkVerdict(recommendedWaitHours)}
-            className="w-full min-h-[48px] px-4 py-2.5 rounded-[16px] bg-surface border-[1.5px] border-line text-ink hover:border-moss font-bold text-[15px] transition flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
+            className="w-full min-h-[48px] px-4 py-2.5 rounded-[16px] bg-surface border-[1.5px] border-line-strong text-ink hover:border-moss font-bold text-[15px] transition flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
           >
             <span>Wait {recommendedWaitLabel}</span>
             {verdict.verdictTier === 'pause' && (
@@ -650,7 +744,10 @@ export function RealityCheckTab({
               </span>
             )}
           </button>
+        </div>
 
+        {/* Secondary Decision Controls (in normal flow so sticky bar stays slim) */}
+        <div className="space-y-1 pt-0.5">
           <div className="flex flex-wrap items-center justify-center gap-1.5 text-[14px] text-soft">
             <span>Other lengths:</span>
             {WAIT_LENGTH_OPTIONS.map((opt) => (
@@ -694,7 +791,7 @@ export function RealityCheckTab({
               Logged “{recentPurchaseBanner.name}” — 30-day check-in scheduled
             </div>
             <p className="text-soft">
-              Hold on. will ask how it’s actually going in 30 days. Want a calendar nudge or to add it to Owned?
+              Hold On. will ask how it’s actually going in 30 days. Want a calendar nudge or to add it to Owned?
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -704,7 +801,7 @@ export function RealityCheckTab({
                 downloadThirtyDayCheckInIcs(recentPurchaseBanner, state.settings.currency);
                 onDownloadThirtyDayReminder?.();
               }}
-              className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface border border-line text-ink text-[14px] font-bold flex items-center gap-1.5 hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+              className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface border border-line-strong text-ink text-[14px] font-bold flex items-center gap-1.5 hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
             >
               <Icon name="calendar" className="w-4 h-4" />
               <span>Day-30 Reminder (.ics)</span>
@@ -764,7 +861,7 @@ export function RealityCheckTab({
                 value={wagePromptDraft}
                 onChange={(e) => setWagePromptDraft(e.target.value)}
                 aria-label="Hourly wage after tax"
-                className="w-28 min-h-[44px] pl-8 pr-3 py-2 rounded-[16px] bg-ground/40 border border-line text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                className="w-28 min-h-[44px] pl-8 pr-3 py-2 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
             </div>
             <button
@@ -776,7 +873,7 @@ export function RealityCheckTab({
             <button
               type="button"
               onClick={() => onConfirmHourlyWage?.(hourlyWage, { skipped: true })}
-              className="min-h-[44px] px-4 py-2 rounded-[16px] bg-surface text-soft border border-line text-[14px] font-semibold hover:text-ink hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+              className="min-h-[44px] px-4 py-2 rounded-[16px] bg-surface text-soft border border-line-strong text-[14px] font-semibold hover:text-ink hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
             >
               Skip for now
             </button>
@@ -791,7 +888,7 @@ export function RealityCheckTab({
             <button
               type="button"
               onClick={onOpenPatterns}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface border border-line text-moss text-[14px] font-bold hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface border border-line-strong text-moss text-[14px] font-bold hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
             >
               <Icon name="compass" className="w-4 h-4" />
               <span>Patterns active</span>
@@ -839,7 +936,7 @@ export function RealityCheckTab({
             <button
               type="button"
               onClick={onCancelAnalysis}
-              className="min-h-[44px] px-5 py-2.5 rounded-[16px] border border-line bg-surface text-ink hover:border-moss text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+              className="min-h-[44px] px-5 py-2.5 rounded-[16px] border border-line-strong bg-surface text-ink hover:border-moss text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
             >
               Cancel
             </button>
@@ -847,10 +944,24 @@ export function RealityCheckTab({
         </div>
       ) : (
         /* 3-Step Check Flow */
-        <form onSubmit={onSubmit} className="space-y-5">
+        <form onSubmit={handleStepperFormSubmit} className="space-y-5">
+          {/* Stashed Verdict Return Banner (protects against accidental Edit taps) */}
+          {hasStashedVerdict && onRestoreVerdict && (
+            <div className="bg-surface border border-line rounded-[16px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[14px] text-soft">Editing your check — previous verdict kept safe.</span>
+              <button
+                type="button"
+                onClick={onRestoreVerdict}
+                className="min-h-[44px] px-3 py-1.5 rounded-[12px] text-[14px] font-bold text-moss underline underline-offset-2 hover:bg-ground/50 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+              >
+                Back to your verdict
+              </button>
+            </div>
+          )}
+
           {/* Step Progress & Back Bar */}
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2" aria-label={`Step ${step} of 3`}>
+            <p className="flex items-center gap-2 text-[14px] font-semibold text-soft">
               {[1, 2, 3].map((n) => (
                 <span
                   key={n}
@@ -860,8 +971,11 @@ export function RealityCheckTab({
                   }`}
                 />
               ))}
-              <span className="text-[14px] font-semibold text-soft ml-1">{step} of 3</span>
-            </div>
+              <span className="ml-1">
+                <span className="sr-only">Step </span>
+                {step} of 3
+              </span>
+            </p>
 
             {step > 1 && (
               <button
@@ -881,7 +995,7 @@ export function RealityCheckTab({
               <h2
                 ref={stepHeadingRef}
                 tabIndex={-1}
-                className="font-display text-[30px] sm:text-[36px] text-ink outline-none"
+                className="font-display text-[30px] sm:text-[36px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg"
               >
                 What’s caught your eye?
               </h2>
@@ -900,7 +1014,7 @@ export function RealityCheckTab({
                       if (step1Error) setStep1Error('');
                     }}
                     placeholder="Electric mug warmer"
-                    className="w-full min-h-[52px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line text-[16px] sm:text-[18px] font-semibold text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
+                    className="w-full min-h-[52px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line-strong text-[16px] sm:text-[18px] font-semibold text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
                   />
                 </div>
 
@@ -920,7 +1034,7 @@ export function RealityCheckTab({
                       if (step1Error) setStep1Error('');
                     }}
                     placeholder="45"
-                    className="w-full min-h-[52px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line text-[16px] sm:text-[18px] font-bold text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
+                    className="w-full min-h-[52px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line-strong text-[16px] sm:text-[18px] font-bold text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
                   />
                 </div>
               </div>
@@ -998,10 +1112,11 @@ export function RealityCheckTab({
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
+                            e.stopPropagation();
                             handleSaveWagePrompt(e);
                           }
                         }}
-                        className="flex-1 min-h-[44px] px-3.5 py-2 rounded-[14px] bg-ground/40 border border-line text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
+                        className="flex-1 min-h-[44px] px-3.5 py-2 rounded-[14px] bg-ground/40 border border-line-strong text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                       />
                       <button
                         type="button"
@@ -1013,7 +1128,7 @@ export function RealityCheckTab({
                       <button
                         type="button"
                         onClick={() => setEditingInlineWage(false)}
-                        className="min-h-[44px] px-3 py-2 rounded-[14px] border border-line text-soft text-[14px] font-semibold hover:text-ink transition"
+                        className="min-h-[44px] px-3 py-2 rounded-[14px] border border-line-strong text-soft text-[14px] font-semibold hover:text-ink transition"
                       >
                         Cancel
                       </button>
@@ -1048,8 +1163,7 @@ export function RealityCheckTab({
               {/* Step 1 Actions */}
               <div className="space-y-2 pt-1">
                 <button
-                  type="button"
-                  onClick={handleAdvanceToStep2}
+                  type="submit"
                   className="w-full min-h-[56px] px-6 py-3.5 rounded-[16px] bg-moss text-moss-ink font-extrabold text-[17px] hover:opacity-95 active:scale-[0.99] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
                 >
                   Next: why now?
@@ -1071,21 +1185,26 @@ export function RealityCheckTab({
               <h2
                 ref={stepHeadingRef}
                 tabIndex={-1}
-                className="font-display text-[30px] sm:text-[36px] text-ink outline-none"
+                className="font-display text-[30px] sm:text-[36px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg"
               >
                 Why now, honestly?
               </h2>
 
-              <div className="space-y-2.5" role="group" aria-label="What triggered this urge">
-                {TRIGGERS.map((t) => {
+              <div className="space-y-2.5" role="radiogroup" aria-label="What triggered this urge">
+                {TRIGGERS.map((t, idx) => {
                   const meta = TRIGGER_CARD_META[t.id] || { icon: 'drop', desc: '' };
                   const isSelected = form.itemTrigger === t.id;
                   return (
                     <button
                       key={t.id}
+                      ref={(el) => {
+                        triggerRefs.current[idx] = el;
+                      }}
                       type="button"
-                      aria-pressed={isSelected}
+                      role="radio"
+                      aria-checked={isSelected}
                       onClick={() => form.setItemTrigger(t.id)}
+                      onKeyDown={(e) => handleTriggerKeyDown(e, idx)}
                       style={
                         isSelected
                           ? { backgroundColor: 'color-mix(in srgb, var(--moss) 12%, var(--surface))' }
@@ -1094,7 +1213,7 @@ export function RealityCheckTab({
                       className={`w-full min-h-[60px] flex items-center gap-3.5 px-4 py-3.5 rounded-[16px] border-[1.5px] text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-ground ${
                         isSelected
                           ? 'border-moss text-ink'
-                          : 'bg-surface border-line text-ink hover:border-moss/60'
+                          : 'bg-surface border-line-strong text-ink hover:border-moss'
                       }`}
                     >
                       <Icon name={meta.icon} className="w-6 h-6 text-moss shrink-0" />
@@ -1136,7 +1255,7 @@ export function RealityCheckTab({
                         className={`min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-bold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                           isSelected
                             ? 'bg-moss text-moss-ink border-moss'
-                            : 'bg-surface text-ink border-line hover:border-moss'
+                            : 'bg-surface text-ink border-line-strong hover:border-moss'
                         }`}
                       >
                         {cat}
@@ -1178,7 +1297,7 @@ export function RealityCheckTab({
                 <h2
                   ref={stepHeadingRef}
                   tabIndex={-1}
-                  className="font-display text-[30px] sm:text-[36px] text-ink outline-none"
+                  className="font-display text-[30px] sm:text-[36px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg"
                 >
                   Anything else?
                 </h2>
@@ -1198,7 +1317,7 @@ export function RealityCheckTab({
                     value={form.itemNote}
                     onChange={(e) => form.setItemNote(e.target.value)}
                     placeholder="e.g., It's 20% off until midnight and looks great on TikTok..."
-                    className="w-full min-h-[50px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line text-[16px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
+                    className="w-full min-h-[50px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line-strong text-[16px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
                   />
                 </div>
 
@@ -1212,7 +1331,7 @@ export function RealityCheckTab({
                     value={form.itemUrl}
                     onChange={(e) => form.setItemUrl(e.target.value)}
                     placeholder="https://store.com/product..."
-                    className="w-full min-h-[50px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line text-[16px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
+                    className="w-full min-h-[50px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line-strong text-[16px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
                   />
                 </div>
 
@@ -1228,7 +1347,7 @@ export function RealityCheckTab({
                     value={form.itemUsesPerYear}
                     onChange={(e) => form.setItemUsesPerYear(e.target.value)}
                     placeholder="e.g. 12"
-                    className="w-full min-h-[50px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line text-[16px] font-bold text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
+                    className="w-full min-h-[50px] px-4 py-3 rounded-[16px] bg-surface border-[1.5px] border-line-strong text-[16px] font-bold text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition"
                   />
                   {costPerUse > 0 && (
                     <p className="text-[14px] font-semibold text-soft">

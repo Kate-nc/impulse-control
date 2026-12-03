@@ -30,6 +30,7 @@ export function RegretCheckInModal({
   showToast
 }) {
   const [rating, setRating] = useState(entry?.regretRating || '');
+  const [ratingError, setRatingError] = useState('');
   const [usage, setUsage] = useState(entry?.checkInUsage || '');
   const [reasons, setReasons] = useState(Array.isArray(entry?.checkInReasons) ? entry.checkInReasons : []);
   const [note, setNote] = useState(entry?.checkInNote || '');
@@ -53,10 +54,16 @@ export function RegretCheckInModal({
   const chatEndRef = useRef(null);
   const dialogRef = useRef(null);
   const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   // Reset form if entry changes (e.g. advancing from 1 of 2 to 2 of 2 in soft-gate queue)
   useEffect(() => {
     setRating(entry?.regretRating || '');
+    setRatingError('');
     setUsage(entry?.checkInUsage || '');
     setReasons(Array.isArray(entry?.checkInReasons) ? entry.checkInReasons : []);
     setNote(entry?.checkInNote || '');
@@ -80,26 +87,17 @@ export function RegretCheckInModal({
     }
   }, [messages, step, isAiThinking]);
 
-  // Focus trap + Escape to close + restore focus on close
+  // Save & restore opener focus on modal mount/unmount, and attach keyboard trap + Escape once
   useEffect(() => {
-    if (!entry) return undefined;
     previousFocusRef.current = document.activeElement;
-    const dialogEl = dialogRef.current;
-    if (dialogEl) {
-      const focusables = dialogEl.querySelectorAll(FOCUSABLE_SELECTOR);
-      if (focusables.length > 0) {
-        focusables[0].focus();
-      } else {
-        dialogEl.focus();
-      }
-    }
 
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
+      const dialogEl = dialogRef.current;
       if (e.key === 'Tab' && dialogEl) {
         const focusables = Array.from(dialogEl.querySelectorAll(FOCUSABLE_SELECTOR));
         if (focusables.length === 0) return;
@@ -124,7 +122,20 @@ export function RegretCheckInModal({
         previousFocusRef.current.focus();
       }
     };
-  }, [entry?.id, onClose]);
+  }, []);
+
+  // Move focus into the dialog when opening or advancing to the next queued entry
+  useEffect(() => {
+    if (!entry?.id) return;
+    const dialogEl = dialogRef.current;
+    if (!dialogEl) return;
+    const focusables = dialogEl.querySelectorAll(FOCUSABLE_SELECTOR);
+    if (focusables.length > 0) {
+      focusables[0].focus();
+    } else {
+      dialogEl.focus();
+    }
+  }, [entry?.id]);
 
   if (!entry) return null;
 
@@ -213,9 +224,11 @@ export function RegretCheckInModal({
 
   const handleOpenDebrief = () => {
     if (!rating) {
+      setRatingError('Pick Worth it, Meh, or Regret first.');
       showToast('Pick Worth it, Meh, or Regret first.', 'rose');
       return;
     }
+    setRatingError('');
     setStep('debrief');
     if (hasAnyApiKey && messages.length === 0) {
       runDebriefTurn([], false);
@@ -239,9 +252,11 @@ export function RegretCheckInModal({
 
   const handleSaveStructuredOnly = () => {
     if (!rating) {
+      setRatingError('Pick Worth it, Meh, or Regret first.');
       showToast('Pick Worth it, Meh, or Regret first.', 'rose');
       return;
     }
+    setRatingError('');
     onSaveCheckIn(entry.id, buildCheckInPayload());
   };
 
@@ -301,7 +316,7 @@ export function RegretCheckInModal({
             type="button"
             onClick={onClose}
             aria-label="Close check-in"
-            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-soft hover:text-ink border border-transparent hover:border-line transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-soft hover:text-ink border border-transparent hover:border-line-strong transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
           >
             <Icon name="x" className="w-5 h-5" />
           </button>
@@ -347,6 +362,7 @@ export function RegretCheckInModal({
                       aria-pressed={active}
                       onClick={() => {
                         setRating(opt.id);
+                        setRatingError('');
                         setReasons([]);
                       }}
                       className={`min-h-[52px] py-3 px-2 rounded-[16px] text-[15px] font-extrabold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
@@ -356,7 +372,7 @@ export function RegretCheckInModal({
                             : opt.id === 'worth_it'
                               ? 'bg-moss text-moss-ink border-moss'
                               : 'bg-ground border-[1.5px] border-ink text-ink'
-                          : 'bg-ground/40 border-line text-ink hover:border-moss'
+                          : 'bg-ground/40 border-line-strong text-ink hover:border-moss'
                       }`}
                     >
                       {opt.label}
@@ -364,6 +380,11 @@ export function RegretCheckInModal({
                   );
                 })}
               </div>
+              {ratingError && (
+                <p role="alert" className="text-[14px] font-semibold text-clay mt-2">
+                  {ratingError}
+                </p>
+              )}
             </div>
 
             {/* Actual Usage */}
@@ -383,7 +404,7 @@ export function RegretCheckInModal({
                       className={`min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-semibold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                         active
                           ? 'bg-moss text-moss-ink border-moss'
-                          : 'bg-surface border-line text-ink hover:border-moss'
+                          : 'bg-surface border-line-strong text-ink hover:border-moss'
                       }`}
                     >
                       {opt.label}
@@ -413,7 +434,7 @@ export function RegretCheckInModal({
                             ? rating === 'worth_it'
                               ? 'bg-moss text-moss-ink border-moss'
                               : 'bg-surface border-2 border-clay text-clay font-bold'
-                            : 'bg-surface border-line text-ink hover:border-moss'
+                            : 'bg-surface border-line-strong text-ink hover:border-moss'
                         }`}
                       >
                         {reason}
@@ -435,7 +456,7 @@ export function RegretCheckInModal({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Anything to remember next time you're tempted?"
-                className="w-full min-h-[46px] px-4 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
             </div>
 
@@ -468,7 +489,7 @@ export function RegretCheckInModal({
                 <button
                   type="button"
                   onClick={onSnoozeGate}
-                  className="w-full min-h-[48px] py-2.5 px-4 rounded-[16px] bg-surface border-[1.5px] border-line text-ink hover:border-moss text-[15px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                  className="w-full min-h-[48px] py-2.5 px-4 rounded-[16px] bg-surface border-[1.5px] border-line-strong text-ink hover:border-moss text-[15px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                 >
                   Snooze 24h &amp; run my check now
                 </button>
@@ -522,7 +543,7 @@ export function RegretCheckInModal({
                 </div>
 
                 {debriefError && (
-                  <p className="text-[14px] text-clay bg-surface border border-clay rounded-[14px] px-3.5 py-2.5 font-semibold">
+                  <p role="alert" className="text-[14px] text-clay bg-surface border border-clay rounded-[14px] px-3.5 py-2.5 font-semibold">
                     {debriefError}
                   </p>
                 )}
@@ -534,7 +555,7 @@ export function RegretCheckInModal({
                     onChange={(e) => setReplyDraft(e.target.value)}
                     disabled={isAiThinking}
                     placeholder="Reply honestly..."
-                    className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                    className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                   />
                   <button
                     type="submit"
@@ -590,7 +611,7 @@ export function RegretCheckInModal({
                 value={takeawayDraft}
                 onChange={(e) => setTakeawayDraft(e.target.value)}
                 placeholder="e.g., Skip sale clothes I wouldn't pay full price for on a calm Tuesday."
-                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[14px] bg-surface border border-line text-[14px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[14px] bg-surface border border-line-strong text-[14px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
 
               {suggestedRule && (
@@ -644,7 +665,7 @@ export function RegretCheckInModal({
                 <button
                   type="button"
                   onClick={() => handleFinishDebrief(false)}
-                  className="min-h-[52px] py-3 px-4 rounded-[16px] border border-line text-ink hover:border-moss font-bold text-[15px] transition"
+                  className="min-h-[52px] py-3 px-4 rounded-[16px] border border-line-strong text-ink hover:border-moss font-bold text-[15px] transition"
                 >
                   Save without lesson
                 </button>

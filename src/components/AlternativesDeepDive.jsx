@@ -221,7 +221,7 @@ export function AlternativesDeepDive({
             type="button"
             onClick={() => handleCopyExternal(null)}
             title="Copy a tailored de-influencing alternatives prompt for Claude, ChatGPT, or Gemini"
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[16px] bg-surface border border-line hover:border-moss text-ink text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[16px] bg-surface border border-line-strong hover:border-moss text-ink text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
           >
             <Icon name="copy" className="w-4 h-4" />
             <span>Copy for External AI</span>
@@ -232,7 +232,7 @@ export function AlternativesDeepDive({
               onClick={() => setIsExpanded(!isExpanded)}
               aria-expanded={isExpanded}
               aria-label={isExpanded ? 'Collapse chat' : 'Expand chat'}
-              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-[16px] border border-line text-soft hover:text-ink hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-[16px] border border-line-strong text-soft hover:text-ink hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
               title={isExpanded ? 'Collapse chat' : 'Expand chat'}
             >
               <Icon
@@ -252,7 +252,7 @@ export function AlternativesDeepDive({
             type="button"
             disabled={hasAnyApiKey && (isLoading || reachedCap)}
             onClick={() => handleChipClick(chip)}
-            className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-ground/45 hover:border-moss disabled:opacity-45 border border-line text-[14px] font-semibold text-ink transition text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+            className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-ground/45 hover:border-moss disabled:opacity-45 border border-line-strong text-[14px] font-semibold text-ink transition text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
           >
             {chip.label}
           </button>
@@ -263,7 +263,7 @@ export function AlternativesDeepDive({
             type="button"
             disabled={isLoading}
             onClick={handleOpenConstraintInput}
-            className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface hover:border-moss disabled:opacity-45 border border-line text-[14px] font-bold text-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+            className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface hover:border-moss disabled:opacity-45 border border-line-strong text-[14px] font-bold text-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
           >
             + Add constraint / push back
           </button>
@@ -273,7 +273,7 @@ export function AlternativesDeepDive({
           <button
             type="button"
             onClick={() => setShowExternalPreview(!showExternalPreview)}
-            className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface hover:border-moss border border-line text-[14px] font-bold text-soft hover:text-ink transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+            className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface hover:border-moss border border-line-strong text-[14px] font-bold text-soft hover:text-ink transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
           >
             {showExternalPreview ? 'Hide prompt preview' : 'Preview prompt'}
           </button>
@@ -302,7 +302,7 @@ export function AlternativesDeepDive({
               onClick={onOpenSettings}
               className="min-h-[44px] inline-flex items-center text-[14px] font-bold underline text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss rounded-lg"
             >
-              Add a Claude or Gemini key in Settings to chat inside Hold on.
+              Add a Claude or Gemini key in Settings to chat inside Hold On.
             </button>
           )}
         </div>
@@ -354,7 +354,7 @@ export function AlternativesDeepDive({
                               className={`min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-[14px] text-[14px] font-bold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                                 alreadyOwned
                                   ? 'bg-surface border-leaf text-moss cursor-default'
-                                  : 'bg-surface border-line text-ink hover:border-moss'
+                                  : 'bg-surface border-line-strong text-ink hover:border-moss'
                               }`}
                             >
                               <Icon name={alreadyOwned ? 'check' : 'plus'} className="w-4 h-4" />
@@ -437,7 +437,7 @@ export function AlternativesDeepDive({
                   onChange={(e) => setDraft(e.target.value)}
                   disabled={isLoading}
                   placeholder="Push back or add constraints..."
-                  className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                  className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                 />
                 <button
                   type="submit"

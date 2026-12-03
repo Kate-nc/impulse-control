@@ -238,7 +238,7 @@ export function SettingsTab({
       <div className="space-y-1">
         <h2 className="font-display text-[30px] sm:text-[34px] text-ink">Settings</h2>
         <p className="text-[15px] text-soft">
-          Adjust how Hold on. calculates your time, sounds, looks, and backs up your data.
+          Adjust how Hold On. calculates your time, sounds, looks, and backs up your data.
         </p>
       </div>
 
@@ -259,7 +259,7 @@ export function SettingsTab({
                   className={`min-h-[46px] py-2 rounded-[16px] text-[16px] font-extrabold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                     state.settings.currency === sym
                       ? 'bg-moss text-moss-ink border-moss'
-                      : 'bg-ground/40 text-ink border-line hover:border-moss'
+                      : 'bg-ground/40 text-ink border-line-strong hover:border-moss'
                   }`}
                 >
                   {sym}
@@ -290,7 +290,7 @@ export function SettingsTab({
                 }
               }}
               onBlur={commitHourlyWage}
-              className="w-full min-h-[46px] px-4 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[16px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+              className="w-full min-h-[46px] px-4 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[16px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
             />
           </div>
         </div>
@@ -320,7 +320,7 @@ export function SettingsTab({
                 value={state.settings.goalName || ''}
                 onChange={(e) => onUpdateSettings({ goalName: e.target.value })}
                 placeholder="e.g., Japan Trip, Emergency Fund..."
-                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
             </div>
             <div>
@@ -343,7 +343,7 @@ export function SettingsTab({
                 }}
                 onBlur={commitGoalTarget}
                 placeholder="1500"
-                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
             </div>
           </div>
@@ -379,7 +379,7 @@ export function SettingsTab({
               }}
               onBlur={commitMonthlyBudget}
               placeholder={`e.g. 100 (${state.settings.currency}/month)`}
-              className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+              className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
             />
           </div>
         </div>
@@ -404,7 +404,7 @@ export function SettingsTab({
                     className={`p-3.5 rounded-[16px] border-[1.5px] text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                       active
                         ? 'bg-moss text-moss-ink border-moss'
-                        : 'bg-ground/40 text-ink border-line hover:border-moss'
+                        : 'bg-ground/40 text-ink border-line-strong hover:border-moss'
                     }`}
                   >
                     <div className="text-[15px] font-bold">{t.label}</div>
@@ -435,7 +435,7 @@ export function SettingsTab({
                     className={`min-h-[46px] py-2 rounded-[16px] text-[14px] font-bold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                       active
                         ? 'bg-moss text-moss-ink border-moss'
-                        : 'bg-ground/40 text-ink border-line hover:border-moss'
+                        : 'bg-ground/40 text-ink border-line-strong hover:border-moss'
                     }`}
                   >
                     {opt.label}
@@ -510,7 +510,7 @@ export function SettingsTab({
                     className={`min-h-[60px] p-3.5 rounded-[16px] border-[1.5px] text-left transition flex items-center justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                       isSelected
                         ? 'bg-moss text-moss-ink border-moss'
-                        : 'bg-ground/40 text-ink border-line hover:border-moss'
+                        : 'bg-ground/40 text-ink border-line-strong hover:border-moss'
                     }`}
                   >
                     <div className="min-w-0">
@@ -518,7 +518,7 @@ export function SettingsTab({
                         <span
                           aria-hidden="true"
                           className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                            hasKey ? 'bg-leaf' : 'bg-line'
+                            hasKey ? 'bg-leaf' : isSelected ? 'bg-moss-ink/45' : 'bg-line-strong'
                           }`}
                         />
                         <span className="truncate">{meta.name}</span>
@@ -583,7 +583,7 @@ export function SettingsTab({
                     value={apiKeyDraft}
                     onChange={(e) => setApiKeyDraft(e.target.value)}
                     placeholder={providerMeta.keyPlaceholder}
-                    className="w-full min-h-[46px] pl-3.5 pr-12 py-2.5 rounded-[16px] bg-surface border border-line text-[14px] font-mono text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                    className="w-full min-h-[46px] pl-3.5 pr-12 py-2.5 rounded-[16px] bg-surface border border-line-strong text-[14px] font-mono text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                   />
                   <button
                     type="button"
@@ -613,7 +613,7 @@ export function SettingsTab({
                       setApiTestResult(null);
                       onSaveProviderKey(selectedProvider, '', true);
                     }}
-                    className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-surface border border-line text-[14px] font-semibold text-soft hover:text-ink hover:border-moss transition"
+                    className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-surface border border-line-strong text-[14px] font-semibold text-soft hover:text-ink hover:border-moss transition"
                   >
                     Clear
                   </button>
@@ -654,7 +654,7 @@ export function SettingsTab({
                       value={customModelInput}
                       onChange={(e) => setCustomModelInput(e.target.value)}
                       placeholder={`e.g. ${providerMeta.defaultModel}`}
-                      className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-surface border border-line text-[14px] font-mono text-ink focus:outline-none focus:ring-2 focus:ring-moss"
+                      className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-surface border border-line-strong text-[14px] font-mono text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                     />
                     <button
                       type="button"
@@ -684,7 +684,7 @@ export function SettingsTab({
                       setApiTestResult(null);
                       showToast(`${providerMeta.shortName} model set to ${nextModel}`, 'emerald');
                     }}
-                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-surface border border-line text-[14px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-surface border border-line-strong text-[14px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                   >
                     {modelOptions.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -709,7 +709,7 @@ export function SettingsTab({
                     type="button"
                     disabled={isDetectingModels}
                     onClick={handleDetectModels}
-                    className="min-h-[44px] px-4 py-2 rounded-[14px] bg-surface hover:border-moss border border-line disabled:opacity-60 text-ink text-[14px] font-bold transition inline-flex items-center gap-1.5"
+                    className="min-h-[44px] px-4 py-2 rounded-[14px] bg-surface hover:border-moss border border-line-strong disabled:opacity-60 text-ink text-[14px] font-bold transition inline-flex items-center gap-1.5"
                   >
                     <Icon name="refresh" className="w-4 h-4" />
                     <span>{isDetectingModels ? 'Loading models…' : 'Detect Available Models'}</span>
@@ -770,15 +770,20 @@ export function SettingsTab({
                 aria-checked={state.settings.autoFailover !== false}
                 aria-label="Toggle automatic AI failover"
                 onClick={() => onUpdateSettings({ autoFailover: state.settings.autoFailover === false })}
-                className={`relative shrink-0 w-14 h-8 p-1 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
-                  state.settings.autoFailover !== false ? 'bg-moss' : 'bg-line'
-                }`}
+                className="shrink-0 min-h-[44px] min-w-[56px] inline-flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
               >
                 <span
-                  className={`block w-6 h-6 rounded-full bg-surface transform transition ${
-                    state.settings.autoFailover !== false ? 'translate-x-6' : 'translate-x-0'
+                  aria-hidden="true"
+                  className={`relative block w-14 h-8 p-1 rounded-full transition ${
+                    state.settings.autoFailover !== false ? 'bg-moss' : 'bg-line-strong'
                   }`}
-                />
+                >
+                  <span
+                    className={`block w-6 h-6 rounded-full bg-surface transform transition ${
+                      state.settings.autoFailover !== false ? 'translate-x-6' : 'translate-x-0'
+                    }`}
+                  />
+                </span>
               </button>
             </div>
           </div>
@@ -807,7 +812,7 @@ export function SettingsTab({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="min-h-[48px] px-5 py-2.5 rounded-[16px] bg-surface border border-line hover:border-moss text-ink text-[15px] font-bold transition inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+            className="min-h-[48px] px-5 py-2.5 rounded-[16px] bg-surface border border-line-strong hover:border-moss text-ink text-[15px] font-bold transition inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
           >
             <Icon name="upload" className="w-4 h-4" />
             <span>Import backup</span>
@@ -859,7 +864,7 @@ export function SettingsTab({
               <button
                 type="button"
                 onClick={() => setPendingImport(null)}
-                className="min-h-[44px] px-4 py-2 rounded-[14px] border border-line text-soft hover:text-ink font-semibold transition"
+                className="min-h-[44px] px-4 py-2 rounded-[14px] border border-line-strong text-soft hover:text-ink font-semibold transition"
               >
                 Cancel
               </button>
@@ -894,7 +899,7 @@ export function SettingsTab({
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="min-h-[44px] px-4 py-2 rounded-[14px] border border-line text-[14px] font-semibold text-soft hover:text-ink transition"
+                className="min-h-[44px] px-4 py-2 rounded-[14px] border border-line-strong text-[14px] font-semibold text-soft hover:text-ink transition"
               >
                 Cancel
               </button>

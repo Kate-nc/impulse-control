@@ -6,20 +6,13 @@ import {
   formatHours,
   formatMoney,
   formatReadyTime,
+  formatWaitedDuration,
   normalizeSafeUrl
 } from '../utils/format.js';
 import { Icon } from './Icon.jsx';
 
 const RING_RADIUS = 34;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS; // ~213.63
-
-function formatWaitedLength(item) {
-  const hrs = Number(item.durationHours) || Math.round(((item.endsAt || 0) - (item.addedAt || 0)) / 3600000);
-  if (hrs >= 168) return '7 days';
-  if (hrs >= 72) return '3 days';
-  if (hrs >= 24) return `${Math.round(hrs / 24)} day${Math.round(hrs / 24) === 1 ? '' : 's'}`;
-  return `${Math.max(1, hrs)}h`;
-}
 
 function PlantProgressRing({ progress, isDone, ariaLabel }) {
   const clamped = isDone ? 1 : Math.min(1, Math.max(0.05, progress));
@@ -165,7 +158,7 @@ export function CoolingOffTab({
               const isEditing = editingId === item.id;
               const hasSavedContext = Boolean(item.note || item.verdictSummary);
               const readyLine = isDone
-                ? `ready to decide · waited ${formatWaitedLength(item)}`
+                ? `ready to decide · waited ${formatWaitedDuration(item)}`
                 : formatReadyTime(item.endsAt, now);
               const ringAriaLabel = isDone
                 ? `${item.name}: wait complete, ready to decide`
@@ -194,7 +187,7 @@ export function CoolingOffTab({
                             required
                             value={draft.name}
                             onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-                            className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                            className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                           />
                         </div>
                         <div>
@@ -213,7 +206,7 @@ export function CoolingOffTab({
                             required
                             value={draft.price}
                             onChange={(e) => setDraft((d) => ({ ...d, price: e.target.value }))}
-                            className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                            className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                           />
                         </div>
                       </div>
@@ -230,7 +223,7 @@ export function CoolingOffTab({
                             id={`edit-cool-cat-${item.id}`}
                             value={draft.category}
                             onChange={(e) => setDraft((d) => ({ ...d, category: e.target.value }))}
-                            className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                            className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                           >
                             {CATEGORIES.map((c) => (
                               <option key={c} value={c}>
@@ -252,7 +245,7 @@ export function CoolingOffTab({
                             value={draft.url}
                             onChange={(e) => setDraft((d) => ({ ...d, url: e.target.value }))}
                             placeholder="https://..."
-                            className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                            className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                           />
                         </div>
                       </div>
@@ -269,7 +262,7 @@ export function CoolingOffTab({
                           type="text"
                           value={draft.note}
                           onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
-                          className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                          className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                         />
                       </div>
 
@@ -277,7 +270,7 @@ export function CoolingOffTab({
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="min-h-[44px] px-4 py-2 rounded-[16px] border border-line text-[14px] font-semibold text-soft hover:text-ink transition"
+                          className="min-h-[44px] px-4 py-2 rounded-[16px] border border-line-strong text-[14px] font-semibold text-soft hover:text-ink transition"
                         >
                           Cancel
                         </button>
@@ -421,7 +414,7 @@ export function CoolingOffTab({
                           <button
                             type="button"
                             onClick={() => onLogDecision('bought', item)}
-                            className="min-h-[48px] px-4 py-2.5 rounded-[16px] bg-surface border-[1.5px] border-line text-ink hover:border-moss text-[15px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                            className="min-h-[48px] px-4 py-2.5 rounded-[16px] bg-surface border-[1.5px] border-line-strong text-ink hover:border-moss text-[15px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                           >
                             I bought it
                           </button>
@@ -451,7 +444,7 @@ export function CoolingOffTab({
                         <button
                           type="button"
                           onClick={() => onExtend(item.id, 24)}
-                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-ink text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line-strong hover:border-moss text-ink text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                         >
                           +24h
                         </button>
@@ -463,7 +456,7 @@ export function CoolingOffTab({
                           }}
                           title="Download a .ics calendar reminder for when this wait ends"
                           aria-label={`Download calendar reminder for ${item.name}`}
-                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-ink text-[13px] font-bold transition inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line-strong hover:border-moss text-ink text-[13px] font-bold transition inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                         >
                           <Icon name="calendar" className="w-4 h-4 shrink-0" />
                           <span>Remind</span>
@@ -473,7 +466,7 @@ export function CoolingOffTab({
                             href={item.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-moss text-[13px] font-bold transition inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                            className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line-strong hover:border-moss text-moss text-[13px] font-bold transition inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                           >
                             <span>Link</span>
                             <Icon name="externalLink" className="w-4 h-4 shrink-0" />
@@ -484,7 +477,7 @@ export function CoolingOffTab({
                           onClick={() => startEdit(item)}
                           title="Edit item details"
                           aria-label={`Edit ${item.name}`}
-                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-moss text-soft hover:text-ink text-[13px] font-semibold transition inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line-strong hover:border-moss text-soft hover:text-ink text-[13px] font-semibold transition inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                         >
                           <Icon name="edit" className="w-4 h-4 shrink-0" />
                           <span>Edit</span>
@@ -494,7 +487,7 @@ export function CoolingOffTab({
                           onClick={() => onDiscard(item)}
                           title="Discard without logging to Kept"
                           aria-label={`Discard ${item.name} without logging`}
-                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line hover:border-clay text-soft hover:text-clay text-[13px] font-semibold transition inline-flex items-center gap-1 ml-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
+                          className="min-h-[44px] px-2.5 py-2 rounded-[14px] bg-ground/50 border border-line-strong hover:border-clay text-soft hover:text-clay text-[13px] font-semibold transition inline-flex items-center gap-1 ml-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
                         >
                           <Icon name="trash" className="w-4 h-4 shrink-0" />
                           <span>Discard</span>

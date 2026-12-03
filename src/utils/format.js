@@ -30,7 +30,7 @@ export function formatReadyTime(endsAt, now = Date.now()) {
   if (remaining <= 0) return 'ready to decide';
   if (remaining < 3600 * 1000) {
     const mins = Math.max(1, Math.ceil(remaining / 60000));
-    return `ready in ${mins} min`;
+    if (mins < 60) return `ready in ${mins} min`;
   }
 
   const endDate = new Date(endsAt);
@@ -43,18 +43,30 @@ export function formatReadyTime(endsAt, now = Date.now()) {
     endDate.getMinutes() === 0
       ? { hour: 'numeric', hour12: true }
       : { hour: 'numeric', minute: '2-digit', hour12: true };
-  const timeStr = new Intl.DateTimeFormat(undefined, timeOpts)
+  const timeStr = new Intl.DateTimeFormat('en-GB', timeOpts)
     .format(endDate)
     .replace(/\s+([ap]\.?m\.?)$/i, (_, m) => m.replace(/\./g, '').toLowerCase());
 
   if (dayDiff === 0) return `ready today, ${timeStr}`;
   if (dayDiff === 1) return `ready tomorrow, ${timeStr}`;
   if (dayDiff > 1 && dayDiff < 7) {
-    const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(endDate);
+    const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(endDate);
     return `ready ${weekday}, ${timeStr}`;
   }
-  const dateLabel = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(endDate);
+  const dateLabel = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric' }).format(endDate);
   return `ready ${dateLabel}, ${timeStr}`;
+}
+
+export function formatWaitedDuration(item) {
+  const addedAt = Number(item?.addedAt) || 0;
+  const endsAt = Number(item?.endsAt) || 0;
+  const derivedHrs = addedAt > 0 && endsAt > addedAt ? Math.round((endsAt - addedAt) / 3600000) : 0;
+  const hrs = derivedHrs > 0 ? derivedHrs : Math.round(Number(item?.durationHours) || 0);
+  if (hrs >= 24) {
+    const days = Math.round(hrs / 24);
+    return `${days} day${days === 1 ? '' : 's'}`;
+  }
+  return `${Math.max(1, hrs)}h`;
 }
 
 export function normalizeSafeUrl(raw) {

@@ -119,7 +119,7 @@ export function StatsTab({
         <div
           role="group"
           aria-label="Time range"
-          className="inline-flex bg-surface p-1 rounded-[16px] border border-line"
+          className="inline-flex bg-surface p-1 rounded-[16px] border border-line-strong"
         >
           {[
             { id: '7d', label: '7 Days' },
@@ -270,7 +270,7 @@ export function StatsTab({
                       onDownloadThirtyDayReminder?.();
                     }}
                     title="Download Day-30 calendar reminder (.ics)"
-                    className="min-h-[44px] px-3.5 py-2 rounded-[14px] bg-surface border border-line text-ink hover:border-moss text-[14px] font-bold inline-flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                    className="min-h-[44px] px-3.5 py-2 rounded-[14px] bg-surface border border-line-strong text-ink hover:border-moss text-[14px] font-bold inline-flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                   >
                     <Icon name="calendar" className="w-4 h-4" />
                     <span>Remind</span>

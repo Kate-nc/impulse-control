@@ -92,7 +92,7 @@ export function InventoryTab({
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Add something you own (e.g., Moka pot, Yoga mat)..."
-            className="flex-1 min-h-[48px] px-4 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+            className="flex-1 min-h-[48px] px-4 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
           />
           <label htmlFor="owned-add-category" className="sr-only">
             Category
@@ -101,7 +101,7 @@ export function InventoryTab({
             id="owned-add-category"
             value={newCategory}
             onChange={(e) => setNewCategory(e.target.value)}
-            className="min-h-[48px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[14px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
+            className="min-h-[48px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[14px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
           >
             {CATEGORIES.map((c) => (
               <option key={c} value={c}>
@@ -137,7 +137,7 @@ export function InventoryTab({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search your stuff..."
-                className="w-full sm:w-56 min-h-[44px] pl-10 pr-3.5 py-2 rounded-[16px] bg-ground/40 border border-line text-[14px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                className="w-full sm:w-56 min-h-[44px] pl-10 pr-3.5 py-2 rounded-[16px] bg-ground/40 border border-line-strong text-[14px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
             </div>
           </div>
@@ -153,7 +153,7 @@ export function InventoryTab({
                   className={`whitespace-nowrap min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-bold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                     categoryFilter === cat
                       ? 'bg-moss text-moss-ink border-moss'
-                      : 'bg-surface text-soft border-line hover:text-ink hover:border-moss'
+                      : 'bg-surface text-soft border-line-strong hover:text-ink hover:border-moss'
                   }`}
                 >
                   {cat}
@@ -186,7 +186,7 @@ export function InventoryTab({
                         required
                         value={editDraft.name}
                         onChange={(e) => setEditDraft((d) => ({ ...d, name: e.target.value }))}
-                        className="flex-1 min-h-[44px] px-3.5 py-2 rounded-[14px] bg-ground/40 border border-line text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
+                        className="flex-1 min-h-[44px] px-3.5 py-2 rounded-[14px] bg-ground/40 border border-line-strong text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                       />
                       <label htmlFor={`edit-inv-cat-${item.id}`} className="sr-only">
                         Edit item category
@@ -195,7 +195,7 @@ export function InventoryTab({
                         id={`edit-inv-cat-${item.id}`}
                         value={editDraft.category}
                         onChange={(e) => setEditDraft((d) => ({ ...d, category: e.target.value }))}
-                        className="min-h-[44px] px-3 py-2 rounded-[14px] bg-ground/40 border border-line text-[14px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
+                        className="min-h-[44px] px-3 py-2 rounded-[14px] bg-ground/40 border border-line-strong text-[14px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                       >
                         {CATEGORIES.map((c) => (
                           <option key={c} value={c}>
@@ -213,7 +213,7 @@ export function InventoryTab({
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="min-h-[44px] px-3.5 py-2 rounded-[14px] border border-line text-[14px] font-semibold text-soft hover:text-ink transition"
+                          className="min-h-[44px] px-3.5 py-2 rounded-[14px] border border-line-strong text-[14px] font-semibold text-soft hover:text-ink transition"
                         >
                           Cancel
                         </button>
@@ -289,7 +289,7 @@ export function InventoryTab({
                     className={`whitespace-nowrap min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-bold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                       quickAddCategory === cat
                         ? 'bg-moss text-moss-ink border-moss'
-                        : 'bg-surface text-soft border-line hover:text-ink hover:border-moss'
+                        : 'bg-surface text-soft border-line-strong hover:text-ink hover:border-moss'
                     }`}
                   >
                     {cat} ({count})
@@ -313,7 +313,7 @@ export function InventoryTab({
                   className={`min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-semibold border transition inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                     chip.alreadyOwned
                       ? 'text-moss border-leaf cursor-default'
-                      : 'bg-surface text-ink border-line hover:border-moss'
+                      : 'bg-surface text-ink border-line-strong hover:border-moss'
                   }`}
                 >
                   <Icon name={chip.alreadyOwned ? 'check' : 'plus'} className="w-4 h-4 shrink-0" />
@@ -359,7 +359,7 @@ export function InventoryTab({
                     ? `Generate fresh suggestions with ${activeProviderName} based on Owned`
                     : 'Shuffle built-in suggestions based on Owned'
                 }
-                className="shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[16px] bg-surface border border-line hover:border-moss text-ink text-[14px] font-bold disabled:opacity-50 disabled:cursor-not-allowed transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                className="shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[16px] bg-surface border border-line-strong hover:border-moss text-ink text-[14px] font-bold disabled:opacity-50 disabled:cursor-not-allowed transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
               >
                 <Icon name="refresh" className="w-4 h-4" />
                 <span>{isRefreshingSuggestions ? 'Refreshing…' : 'Refresh'}</span>
@@ -385,7 +385,7 @@ export function InventoryTab({
               {suggestions.map((sug) => (
                 <div
                   key={sug.name}
-                  className="flex items-stretch rounded-[16px] bg-ground/40 border border-line hover:border-moss transition overflow-hidden"
+                  className="flex items-stretch rounded-[16px] bg-ground/40 border border-line-strong hover:border-moss transition overflow-hidden"
                 >
                   <button
                     type="button"
@@ -396,7 +396,7 @@ export function InventoryTab({
                       <div className="text-[15px] font-bold text-ink truncate">+ {sug.name}</div>
                       <div className="text-[13px] text-soft line-clamp-1">{sug.reason}</div>
                     </div>
-                    <span className="shrink-0 px-2.5 py-1 rounded-full bg-surface border border-line text-moss text-[13px] font-bold">
+                    <span className="shrink-0 px-2.5 py-1 rounded-full bg-surface border border-line-strong text-moss text-[13px] font-bold">
                       Add
                     </span>
                   </button>
@@ -406,7 +406,7 @@ export function InventoryTab({
                       onClick={() => onDismissSuggestion(sug.name)}
                       aria-label={`Dismiss ${sug.name}`}
                       title="I don't own this"
-                      className="shrink-0 min-w-[44px] flex items-center justify-center border-l border-line text-soft hover:text-clay transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-clay"
+                      className="shrink-0 min-w-[44px] flex items-center justify-center border-l border-line-strong text-soft hover:text-clay transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-clay"
                     >
                       <Icon name="x" className="w-4 h-4" />
                     </button>

@@ -55,6 +55,7 @@ import {
   formatHours,
   formatMoney,
   formatReadyTime,
+  formatWaitedDuration,
   normalizeSafeUrl
 } from '../src/utils/format.js';
 import {
@@ -88,9 +89,20 @@ describe('format helpers', () => {
     const base = new Date(2026, 11, 1, 10, 0, 0).getTime(); // Tue Dec 1, 2026 10:00 local
     expect(formatReadyTime(base - 1000, base)).toBe('ready to decide');
     expect(formatReadyTime(base + 40 * 60 * 1000, base)).toBe('ready in 40 min');
+    expect(formatReadyTime(base + (59 * 60 + 30) * 1000, base)).toMatch(/^ready today, /);
+    expect(formatReadyTime(base + (59 * 60 + 30) * 1000, base)).not.toContain('60 min');
     expect(formatReadyTime(base + 5 * 3600 * 1000, base)).toMatch(/^ready today, /);
     expect(formatReadyTime(base + 24 * 3600 * 1000, base)).toMatch(/^ready tomorrow, /);
-    expect(formatReadyTime(base + 72 * 3600 * 1000, base)).toMatch(/^ready [A-Za-z]+, /);
+    expect(formatReadyTime(base + 72 * 3600 * 1000, base)).toBe('ready Friday, 10am');
+  });
+
+  it('formats waited duration accurately including +24h extensions', () => {
+    const addedAt = new Date(2026, 11, 1, 10, 0, 0).getTime();
+    const hour = 3600 * 1000;
+    expect(formatWaitedDuration({ addedAt, endsAt: addedAt + 24 * hour, durationHours: 24 })).toBe('1 day');
+    expect(formatWaitedDuration({ addedAt, endsAt: addedAt + 96 * hour, durationHours: 72 })).toBe('4 days');
+    expect(formatWaitedDuration({ addedAt, endsAt: addedAt + 192 * hour, durationHours: 168 })).toBe('8 days');
+    expect(formatWaitedDuration({ durationHours: 12 })).toBe('12h');
   });
 
   it('normalizes safe URLs and rejects unsafe schemes', () => {

@@ -65,7 +65,7 @@ function TagPickerCard({
                 className={`min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-semibold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                   isSelected
                     ? 'bg-moss text-moss-ink border-moss'
-                    : 'bg-surface text-ink border-line hover:border-moss'
+                    : 'bg-surface text-ink border-line-strong hover:border-moss'
                 }`}
               >
                 {isSelected ? '✓ ' : '+ '}
@@ -81,14 +81,14 @@ function TagPickerCard({
           {customItems.map((item) => (
             <span
               key={item}
-              className="inline-flex items-center gap-1.5 pl-3.5 pr-1.5 py-1 min-h-[44px] rounded-full text-[14px] font-bold bg-moss text-moss-ink"
+              className="inline-flex items-center gap-1 pl-3.5 pr-0.5 min-h-[44px] rounded-full text-[14px] font-bold bg-moss text-moss-ink"
             >
               <span>{item}</span>
               <button
                 type="button"
                 onClick={() => onRemove(item)}
                 aria-label={`Remove ${item}`}
-                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-full hover:bg-ground/20 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full hover:bg-ground/20 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apricot"
               >
                 <Icon name="x" className="w-4 h-4" />
               </button>
@@ -103,12 +103,12 @@ function TagPickerCard({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={placeholder}
-          className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+          className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
         />
         <button
           type="submit"
           disabled={!draft.trim()}
-          className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-surface border border-line hover:border-moss disabled:opacity-40 text-ink text-[14px] font-bold transition inline-flex items-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+          className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-surface border border-line-strong hover:border-moss disabled:opacity-40 text-ink text-[14px] font-bold transition inline-flex items-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
         >
           <Icon name="plus" className="w-4 h-4" />
           <span>Add</span>
@@ -281,7 +281,7 @@ export function PatternsTab({
           </span>
         </div>
         <p className="text-[15px] text-soft">
-          Tell Hold on. what triggers your impulse buys and why you tend to regret them — every future Check uses this.
+          Tell Hold On. what triggers your impulse buys and why you tend to regret them — every future Check uses this.
         </p>
       </div>
 
@@ -289,10 +289,10 @@ export function PatternsTab({
       <div
         role="tablist"
         aria-label="Patterns sections"
-        className="grid grid-cols-3 gap-1.5 bg-surface p-1.5 rounded-[16px] border border-line"
+        className="grid grid-cols-3 gap-1.5 bg-surface p-1.5 rounded-[16px] border border-line-strong"
       >
         {[
-          { id: 'profile', label: 'My Profile' },
+          { id: 'profile', label: 'Triggers & Rules' },
           { id: 'external', label: 'External AI' },
           {
             id: 'baseline',
@@ -361,7 +361,7 @@ export function PatternsTab({
 
           <TagPickerCard
             title="Why I tend to regret purchases"
-            subtitle="Be honest — these are the exact traps Hold on. will test your excuses against."
+            subtitle="Be honest — these are the exact traps Hold On. will test your excuses against."
             presets={REGRET_PATTERN_PRESETS}
             selected={profile.regretPatterns}
             placeholder="e.g., Bought a niche gadget I used twice..."
@@ -420,7 +420,7 @@ export function PatternsTab({
                 value={ruleDraft}
                 onChange={(e) => setRuleDraft(e.target.value)}
                 placeholder="e.g., No clothes shopping after 9pm; Wait 7 days on hobby gear..."
-                className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
               <button
                 type="submit"
@@ -482,12 +482,12 @@ export function PatternsTab({
                 value={takeawayDraft}
                 onChange={(e) => setTakeawayDraft(e.target.value)}
                 placeholder="Add a personal lesson (e.g., Single-use kitchen gadgets collect dust)..."
-                className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
               <button
                 type="submit"
                 disabled={!takeawayDraft.trim()}
-                className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-surface border border-line hover:border-moss disabled:opacity-40 text-ink text-[14px] font-bold transition shrink-0"
+                className="min-h-[46px] px-4 py-2.5 rounded-[16px] bg-surface border border-line-strong hover:border-moss disabled:opacity-40 text-ink text-[14px] font-bold transition shrink-0"
               >
                 Save lesson
               </button>
@@ -517,7 +517,7 @@ export function PatternsTab({
                 <button
                   type="button"
                   onClick={onOpenSettings}
-                  className="min-h-[44px] px-4 py-2 rounded-[16px] bg-surface border border-line hover:border-moss text-ink text-[14px] font-bold transition shrink-0"
+                  className="min-h-[44px] px-4 py-2 rounded-[16px] bg-surface border border-line-strong hover:border-moss text-ink text-[14px] font-bold transition shrink-0"
                 >
                   Add AI key to synthesise
                 </button>
@@ -529,7 +529,7 @@ export function PatternsTab({
               value={profile.aiBaselineSummary || ''}
               onChange={(e) => onUpdateProfile({ aiBaselineSummary: e.target.value })}
               placeholder="e.g., I tend to impulse buy late at night when stressed from work, especially aesthetic kitchen gadgets and clothes on sale that don't fit my real routine..."
-              className="w-full px-4 py-3 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss leading-relaxed"
+              className="w-full px-4 py-3 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss leading-relaxed"
             />
           </div>
         </div>
@@ -559,7 +559,7 @@ export function PatternsTab({
                 className={`p-4 rounded-[16px] border-[1.5px] text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                   promptMode === 'orders'
                     ? 'bg-moss text-moss-ink border-moss'
-                    : 'bg-surface text-ink border-line hover:border-moss'
+                    : 'bg-surface text-ink border-line-strong hover:border-moss'
                 }`}
               >
                 <div className="text-[15px] font-bold">Analyse past orders / receipts</div>
@@ -575,7 +575,7 @@ export function PatternsTab({
                 className={`p-4 rounded-[16px] border-[1.5px] text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                   promptMode === 'interview'
                     ? 'bg-moss text-moss-ink border-moss'
-                    : 'bg-surface text-ink border-line hover:border-moss'
+                    : 'bg-surface text-ink border-line-strong hover:border-moss'
                 }`}
               >
                 <div className="text-[15px] font-bold">Interview me (6–8 questions)</div>
@@ -597,7 +597,7 @@ export function PatternsTab({
               <button
                 type="button"
                 onClick={() => setShowPromptPreview(!showPromptPreview)}
-                className="min-h-[48px] px-4 py-2.5 rounded-[16px] bg-surface border border-line hover:border-moss text-ink text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                className="min-h-[48px] px-4 py-2.5 rounded-[16px] bg-surface border border-line-strong hover:border-moss text-ink text-[14px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
               >
                 {showPromptPreview ? 'Hide prompt text' : 'Preview prompt text'}
               </button>
@@ -629,7 +629,7 @@ export function PatternsTab({
                 if (parsedPreview) setParsedPreview(null);
               }}
               placeholder='Paste the external AI response here (e.g., ```json { "personalTriggers": [...], "regretPatterns": [...], ... } ``` or plain notes)...'
-              className="w-full px-4 py-3 rounded-[16px] bg-ground/40 border border-line text-[14px] font-mono text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+              className="w-full px-4 py-3 rounded-[16px] bg-ground/40 border border-line-strong text-[14px] font-mono text-ink placeholder:text-soft/60 focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
             />
 
             <div className="flex flex-wrap gap-2">
@@ -648,7 +648,7 @@ export function PatternsTab({
                     setExternalInput('');
                     setParsedPreview(null);
                   }}
-                  className="min-h-[48px] px-4 py-2.5 rounded-[16px] border border-line text-[14px] font-semibold text-soft hover:text-ink transition"
+                  className="min-h-[48px] px-4 py-2.5 rounded-[16px] border border-line-strong text-[14px] font-semibold text-soft hover:text-ink transition"
                 >
                   Clear
                 </button>
@@ -731,14 +731,14 @@ export function PatternsTab({
                   <button
                     type="button"
                     onClick={() => handleConfirmExternalImport('replace')}
-                    className="min-h-[44px] px-4 py-2 rounded-[14px] bg-surface border border-line hover:border-moss text-ink font-bold transition"
+                    className="min-h-[44px] px-4 py-2 rounded-[14px] bg-surface border border-line-strong hover:border-moss text-ink font-bold transition"
                   >
                     Replace Patterns
                   </button>
                   <button
                     type="button"
                     onClick={() => setParsedPreview(null)}
-                    className="min-h-[44px] px-4 py-2 rounded-[14px] border border-line text-soft hover:text-ink font-semibold transition"
+                    className="min-h-[44px] px-4 py-2 rounded-[14px] border border-line-strong text-soft hover:text-ink font-semibold transition"
                   >
                     Cancel
                   </button>
@@ -764,7 +764,7 @@ export function PatternsTab({
             <div>
               <h3 className="text-[16px] font-bold text-ink">Log a telling past purchase (regret or win)</h3>
               <p className="text-[14px] text-soft mt-0.5">
-                Adding 3–5 memorable regrets and 2–3 worth-it buys gives Hold on. an instant baseline.
+                Adding 3–5 memorable regrets and 2–3 worth-it buys gives Hold On. an instant baseline.
               </p>
             </div>
 
@@ -779,7 +779,7 @@ export function PatternsTab({
                   value={bpName}
                   onChange={(e) => setBpName(e.target.value)}
                   placeholder="e.g., Electric juicer, Leather ankle boots..."
-                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                 />
               </div>
               <div>
@@ -795,7 +795,7 @@ export function PatternsTab({
                   value={bpPrice}
                   onChange={(e) => setBpPrice(e.target.value)}
                   placeholder="65"
-                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
                 />
               </div>
             </div>
@@ -809,7 +809,7 @@ export function PatternsTab({
                   id="bp-cat"
                   value={bpCategory}
                   onChange={(e) => setBpCategory(e.target.value)}
-                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                 >
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -826,7 +826,7 @@ export function PatternsTab({
                   id="bp-trigger"
                   value={bpTrigger}
                   onChange={(e) => setBpTrigger(e.target.value)}
-                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                 >
                   {TRIGGERS.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -859,7 +859,7 @@ export function PatternsTab({
                               : opt.id === 'worth_it'
                                 ? 'bg-moss text-moss-ink border-moss'
                                 : 'bg-ground border-ink text-ink'
-                            : 'bg-surface border-line text-soft hover:text-ink hover:border-moss'
+                            : 'bg-surface border-line-strong text-soft hover:text-ink hover:border-moss'
                         }`}
                       >
                         {opt.label}
@@ -877,7 +877,7 @@ export function PatternsTab({
                   id="bp-usage"
                   value={bpUsage}
                   onChange={(e) => setBpUsage(e.target.value)}
-                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-moss"
                 >
                   {CHECK_IN_USAGE_OPTIONS.map((u) => (
                     <option key={u.id} value={u.id}>
@@ -902,7 +902,7 @@ export function PatternsTab({
                       className={`min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-semibold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
                         active
                           ? 'bg-moss text-moss-ink border-moss'
-                          : 'bg-surface border-line text-ink hover:border-moss'
+                          : 'bg-surface border-line-strong text-ink hover:border-moss'
                       }`}
                     >
                       {reason}
@@ -922,7 +922,7 @@ export function PatternsTab({
                 value={bpNote}
                 onChange={(e) => setBpNote(e.target.value)}
                 placeholder="e.g., Looked great online, too annoying to wash so it stayed in the cupboard."
-                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
+                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[16px] bg-ground/40 border border-line-strong text-[15px] text-ink focus:outline-none focus:ring-2 focus:ring-moss focus:border-moss"
               />
             </div>
 

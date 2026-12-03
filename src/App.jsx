@@ -27,7 +27,7 @@ import {
 } from './api/prompt.js';
 import { computeHistoryInsights, getActionableRegretCheckIns, getPendingRegretCheckIns, getUpcomingRegretCheckIns, mergeBackupData, REGRET_OPTIONS } from './utils/analytics.js';
 import { inferCategory } from './utils/category.js';
-import { downloadThirtyDayCheckInIcs, formatMoney, normalizeSafeUrl } from './utils/format.js';
+import { downloadThirtyDayCheckInIcs, formatHours, formatMoney, normalizeSafeUrl } from './utils/format.js';
 import { mergeProfiles, normalizeProfile } from './utils/profileImport.js';
 import { Icon } from './components/Icon.jsx';
 import { RealityCheckTab } from './components/RealityCheckTab.jsx';
@@ -106,7 +106,9 @@ export default function App() {
   const [checkStep, setCheckStep] = useState(1);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [verdict, setVerdict] = useState(null);
+  const [stashedVerdict, setStashedVerdict] = useState(null);
   const [keptMoment, setKeptMoment] = useState(null);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
   const keptMomentTimerRef = useRef(null);
   const verdictRef = useRef(null);
   const abortControllerRef = useRef(null);
@@ -361,6 +363,7 @@ export default function App() {
 
   const clearCheckForm = () => {
     setVerdict(null);
+    setStashedVerdict(null);
     resetAlternativesChat();
     setItemName('');
     setItemPrice('');
@@ -391,6 +394,7 @@ export default function App() {
     dismissKeptMoment();
     setIsAnalyzing(true);
     setVerdict(null);
+    setStashedVerdict(null);
     resetAlternativesChat();
 
     const effectiveTone = state.settings.bluntness;
@@ -905,6 +909,9 @@ export default function App() {
     if (outcome === 'skipped') {
       if (!itemObj) {
         if (keptMomentTimerRef.current) clearTimeout(keptMomentTimerRef.current);
+        const keptMoney = formatMoney(target.price, state.settings.currency);
+        const keptTime = formatHours(target.hoursWorked);
+        setLiveAnnouncement(`Passed on ${target.name}. Kept ${keptMoney}, ${keptTime} of your working life.`);
         setKeptMoment({
           price: target.price,
           hoursWorked: target.hoursWorked,
@@ -1359,6 +1366,8 @@ export default function App() {
         autoFailover: prev.settings.autoFailover
       }
     }));
+    dismissKeptMoment();
+    setLiveAnnouncement('');
     clearCheckForm();
     setCheckInModalState(null);
     setRecentPurchaseBanner(null);
@@ -1490,7 +1499,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveTab('stats')}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface border border-line text-moss text-[14px] font-bold hover:border-moss transition whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface border border-line-strong text-moss text-[14px] font-bold hover:border-moss transition whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
             >
               <span>{formatMoney(allTimeSaved, state.settings.currency)} kept</span>
             </button>
@@ -1504,7 +1513,7 @@ export default function App() {
               className={`min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-ground ${
                 activeTab === 'settings'
                   ? 'bg-moss text-moss-ink border-moss'
-                  : 'bg-surface text-ink border-line hover:border-moss'
+                  : 'bg-surface text-ink border-line-strong hover:border-moss'
               }`}
             >
               <Icon name="settings" className="w-5 h-5" />
@@ -1536,21 +1545,25 @@ export default function App() {
                   <Icon name={tab.icon} className="w-5 h-5 shrink-0" />
                   <span>{tab.label}</span>
                   {tab.badge > 0 && (
-                    <span
-                      title={tab.badgeTitle}
-                      style={
-                        tab.badgeTone === 'leaf'
-                          ? { backgroundColor: 'color-mix(in srgb, var(--leaf) 22%, var(--surface))' }
-                          : undefined
-                      }
-                      className={`inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full text-[13px] font-extrabold leading-none shrink-0 ${
-                        tab.badgeTone === 'apricot'
-                          ? 'bg-apricot text-apricot-ink'
-                          : 'border border-leaf text-moss'
-                      }`}
-                    >
-                      {tab.badge > 99 ? '99+' : tab.badge}
-                    </span>
+                    <>
+                      <span
+                        aria-hidden="true"
+                        title={tab.badgeTitle}
+                        style={
+                          tab.badgeTone === 'leaf'
+                            ? { backgroundColor: 'color-mix(in srgb, var(--leaf) 22%, var(--surface))' }
+                            : undefined
+                        }
+                        className={`inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full text-[13px] font-extrabold leading-none shrink-0 ${
+                          tab.badgeTone === 'apricot'
+                            ? 'bg-apricot text-apricot-ink'
+                            : 'border border-leaf text-moss'
+                        }`}
+                      >
+                        {tab.badge > 99 ? '99+' : tab.badge}
+                      </span>
+                      <span className="sr-only">, {tab.badgeTitle}</span>
+                    </>
                   )}
                 </button>
               );
@@ -1559,12 +1572,17 @@ export default function App() {
         </nav>
       </header>
 
-      {/* Bottom Snackbar Toast */}
+      {/* Persistent Screen-Reader Status Region (for non-toast confirmations like Kept moment) */}
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {liveAnnouncement}
+      </div>
+
+      {/* Bottom Snackbar Toast (floats above sticky verdict bar and modal) */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-50 md:w-auto max-w-lg md:max-w-xl mx-auto px-4 py-2.5 rounded-[16px] text-[14px] font-semibold flex items-center justify-between gap-3 bg-ink text-ground border border-line"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom)+var(--sticky-bar-offset,0px))] md:bottom-6 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-[60] md:w-auto max-w-lg md:max-w-xl mx-auto px-4 py-2.5 rounded-[16px] text-[14px] font-semibold flex items-center justify-between gap-3 bg-ink text-ground border border-line"
         >
           <div className="flex items-start gap-2.5 min-w-0">
             <span
@@ -1629,12 +1647,21 @@ export default function App() {
             isAnalyzing={isAnalyzing}
             verdict={verdict}
             verdictRef={verdictRef}
+            hasStashedVerdict={Boolean(stashedVerdict?.verdict)}
             keptMoment={keptMoment}
             onDismissKeptMoment={dismissKeptMoment}
             onEditVerdictForm={() => {
+              if (verdict) {
+                setStashedVerdict({ verdict, alternativesChat });
+              }
               setVerdict(null);
-              resetAlternativesChat();
               setCheckStep(1);
+            }}
+            onRestoreVerdict={() => {
+              if (!stashedVerdict?.verdict) return;
+              setVerdict(stashedVerdict.verdict);
+              setAlternativesChat(stashedVerdict.alternativesChat || { messages: [], isLoading: false, error: '' });
+              setStashedVerdict(null);
             }}
             alternativesChat={alternativesChat}
             onSendAlternativesMessage={sendAlternativesChatMessage}
@@ -1689,7 +1716,7 @@ export default function App() {
                     Logged “{recentPurchaseBanner.name}” — 30-day check-in scheduled
                   </div>
                   <p className="text-soft">
-                    Hold on. will ask how it’s actually going in 30 days. Want a calendar nudge or to add it to Owned?
+                    Hold On. will ask how it’s actually going in 30 days. Want a calendar nudge or to add it to Owned?
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1699,7 +1726,7 @@ export default function App() {
                       downloadThirtyDayCheckInIcs(recentPurchaseBanner, state.settings.currency);
                       showToast('Day-30 check-in calendar reminder (.ics) downloaded!', 'emerald');
                     }}
-                    className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface border border-line text-ink text-[14px] font-bold flex items-center gap-1.5 hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                    className="min-h-[44px] px-3.5 py-2 rounded-[16px] bg-surface border border-line-strong text-ink text-[14px] font-bold flex items-center gap-1.5 hover:border-moss transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                   >
                     <Icon name="calendar" className="w-4 h-4" />
                     <span>Day-30 Reminder (.ics)</span>
@@ -1864,21 +1891,25 @@ export default function App() {
                   {tab.label}
                 </span>
                 {tab.badge > 0 && (
-                  <span
-                    title={tab.badgeTitle}
-                    style={
-                      tab.badgeTone === 'leaf'
-                        ? { backgroundColor: 'color-mix(in srgb, var(--leaf) 22%, var(--surface))' }
-                        : undefined
-                    }
-                    className={`absolute top-0.5 right-1.5 min-w-[20px] h-[20px] px-1 rounded-full text-[13px] font-extrabold leading-none flex items-center justify-center ${
-                      tab.badgeTone === 'apricot'
-                        ? 'bg-apricot text-apricot-ink'
-                        : 'border border-leaf text-moss'
-                    }`}
-                  >
-                    {tab.badge > 99 ? '99+' : tab.badge}
-                  </span>
+                  <>
+                    <span
+                      aria-hidden="true"
+                      title={tab.badgeTitle}
+                      style={
+                        tab.badgeTone === 'leaf'
+                          ? { backgroundColor: 'color-mix(in srgb, var(--leaf) 22%, var(--surface))' }
+                          : undefined
+                      }
+                      className={`absolute top-0.5 right-1.5 min-w-[20px] h-[20px] px-1 rounded-full text-[13px] font-extrabold leading-none flex items-center justify-center ${
+                        tab.badgeTone === 'apricot'
+                          ? 'bg-apricot text-apricot-ink'
+                          : 'border border-leaf text-moss'
+                      }`}
+                    >
+                      {tab.badge > 99 ? '99+' : tab.badge}
+                    </span>
+                    <span className="sr-only">, {tab.badgeTitle}</span>
+                  </>
                 )}
               </button>
             );
