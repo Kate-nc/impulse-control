@@ -48,6 +48,7 @@ import {
   getUpcomingRegretCheckIns,
   mergeBackupData
 } from '../src/utils/analytics.js';
+import { inferCategory } from '../src/utils/category.js';
 import {
   buildThirtyDayCheckInIcs,
   formatCountdown,
@@ -87,6 +88,46 @@ describe('format helpers', () => {
     expect(normalizeSafeUrl('example.com/item')).toBe('https://example.com/item');
     expect(normalizeSafeUrl('javascript:alert(1)')).toBe('');
     expect(normalizeSafeUrl('')).toBe('');
+  });
+});
+
+describe('category inference helper', () => {
+  it('infers clear categories from item names using packs, associations, and clusters', () => {
+    expect(inferCategory('linen shirt')).toBe('Wardrobe & Shoes');
+    expect(inferCategory('Electric mug warmer')).toBe('Kitchen & Home');
+    expect(inferCategory('3rd pair of beige loafers')).toBe('Wardrobe & Shoes');
+    expect(inferCategory('Noise-cancelling earbuds')).toBe('Tech & Desk');
+    expect(inferCategory('Desk lamp')).toBe('Tech & Desk');
+    expect(inferCategory('Travel coffee mug')).toBe('Everyday Carry');
+    expect(inferCategory('Vitamin C serum')).toBe('Beauty & Skincare');
+    expect(inferCategory('Scented soy candle')).toBe('Home Decor');
+    expect(inferCategory('Hardcover novel')).toBe('Books & Media');
+    expect(inferCategory('Pilates yoga mat')).toBe('Hobbies & Fitness');
+    expect(inferCategory('Leather wallet')).toBe('Everyday Carry');
+    expect(inferCategory('MacBook Pro stand')).toBe('Tech & Desk');
+    expect(inferCategory('Cargo pants')).toBe('Wardrobe & Shoes');
+  });
+
+  it('returns empty string for unknown, blank, or ambiguous names', () => {
+    expect(inferCategory('')).toBe('');
+    expect(inferCategory('   ')).toBe('');
+    expect(inferCategory('Mystery gift voucher')).toBe('');
+    expect(inferCategory('Something completely unknown')).toBe('');
+    // Equal-weight tie across two distinct categories returns no guess
+    expect(inferCategory('shirt mug')).toBe('');
+    expect(inferCategory('dress serum')).toBe('');
+  });
+
+  it('handles empty category and trigger strings cleanly in computeHistoryInsights', () => {
+    const now = new Date('2026-12-15T12:00:00Z').getTime();
+    const history = [
+      { id: '1', name: 'Gadget A', category: 'Tech & Desk', trigger: 'fomo', outcome: 'bought', regretRating: 'regret', price: 80, resolvedAt: now - 86400000 }
+    ];
+    const insights = computeHistoryInsights(history, '', now, '');
+    expect(insights.categoryRegrets).toEqual([]);
+    expect(insights.categoryWorthIts).toEqual([]);
+    expect(insights.triggerStats).toBeNull();
+    expect(insights.topTrigger?.id).toBe('fomo');
   });
 });
 

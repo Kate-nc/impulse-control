@@ -344,7 +344,14 @@ export function RealityCheckTab({
 
           {/* Category Pills */}
           <div>
-            <span className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1.5">Category</span>
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              <span className="text-xs font-bold text-stone-700 dark:text-zinc-300">Category</span>
+              {form.isCategorySuggested && (
+                <span className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+                  suggested
+                </span>
+              )}
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {CATEGORIES.map((cat) => (
                 <button
@@ -361,6 +368,11 @@ export function RealityCheckTab({
                 </button>
               ))}
             </div>
+            {form.formErrors?.category && (
+              <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1.5">
+                {form.formErrors.category}
+              </p>
+            )}
           </div>
 
           {/* Trigger Check-in */}
@@ -385,6 +397,11 @@ export function RealityCheckTab({
                 </button>
               ))}
             </div>
+            {form.formErrors?.trigger && (
+              <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1.5">
+                {form.formErrors.trigger}
+              </p>
+            )}
           </div>
 
           {/* Optional Justification */}

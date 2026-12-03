@@ -25,14 +25,8 @@ import {
   buildRealityCheckMessages,
   MAX_ALTERNATIVES_CHAT_TURNS
 } from './api/prompt.js';
-import {
-  computeHistoryInsights,
-  getActionableRegretCheckIns,
-  getPendingRegretCheckIns,
-  getUpcomingRegretCheckIns,
-  mergeBackupData,
-  REGRET_OPTIONS
-} from './utils/analytics.js';
+import { computeHistoryInsights, getActionableRegretCheckIns, getPendingRegretCheckIns, getUpcomingRegretCheckIns, mergeBackupData, REGRET_OPTIONS } from './utils/analytics.js';
+import { inferCategory } from './utils/category.js';
 import { downloadThirtyDayCheckInIcs, formatMoney, normalizeSafeUrl } from './utils/format.js';
 import { mergeProfiles, normalizeProfile } from './utils/profileImport.js';
 import { Icon } from './components/Icon.jsx';
@@ -102,8 +96,10 @@ export default function App() {
   // Reality Check form & verdict state (kept at App level so switching tabs doesn't wipe drafts)
   const [itemName, setItemName] = useState('');
   const [itemPrice, setItemPrice] = useState('');
-  const [itemCategory, setItemCategory] = useState('Kitchen & Home');
-  const [itemTrigger, setItemTrigger] = useState('boredom');
+  const [itemCategory, setItemCategory] = useState('');
+  const [categoryPickedManually, setCategoryPickedManually] = useState(false);
+  const [itemTrigger, setItemTrigger] = useState('');
+  const [formErrors, setFormErrors] = useState({ category: '', trigger: '' });
   const [itemNote, setItemNote] = useState('');
   const [itemUrl, setItemUrl] = useState('');
   const [itemUsesPerYear, setItemUsesPerYear] = useState('');
@@ -324,11 +320,37 @@ export default function App() {
     }
   };
 
+  const handleItemNameChange = (nextName) => {
+    setItemName(nextName);
+    if (!categoryPickedManually) {
+      const suggested = inferCategory(nextName);
+      setItemCategory(suggested);
+      if (suggested) {
+        setFormErrors((prev) => (prev.category ? { ...prev, category: '' } : prev));
+      }
+    }
+  };
+
+  const handleSelectCategory = (cat) => {
+    setItemCategory(cat);
+    setCategoryPickedManually(true);
+    setFormErrors((prev) => (prev.category ? { ...prev, category: '' } : prev));
+  };
+
+  const handleSelectTrigger = (triggerId) => {
+    setItemTrigger(triggerId);
+    setFormErrors((prev) => (prev.trigger ? { ...prev, trigger: '' } : prev));
+  };
+
   const clearCheckForm = () => {
     setVerdict(null);
     resetAlternativesChat();
     setItemName('');
     setItemPrice('');
+    setItemCategory('');
+    setCategoryPickedManually(false);
+    setItemTrigger('');
+    setFormErrors({ category: '', trigger: '' });
     setItemNote('');
     setItemUrl('');
     setItemUsesPerYear('');
@@ -740,13 +762,17 @@ export default function App() {
       showToast('Enter an item name and price first.', 'rose');
       return;
     }
+    // Quick pause allows saving without forcing category/trigger selection first;
+    // fall back to the inferred category (else 'Other') and 'boredom' only at save time, never as a visible pre-selection.
+    const resolvedCategory = snap.category || inferCategory(snap.name) || 'Other';
+    const resolvedTrigger = snap.trigger || 'boredom';
     const addedAt = Date.now();
     const newEntry = {
       id: 'cool-' + addedAt + '-' + Math.random().toString(36).slice(2, 5),
       name: snap.name,
       price: snap.price,
-      category: snap.category,
-      trigger: snap.trigger,
+      category: resolvedCategory,
+      trigger: resolvedTrigger,
       note: snap.note || '',
       url: snap.url || '',
       estimatedUses: snap.estimatedUses || 0,
@@ -798,6 +824,16 @@ export default function App() {
       showToast('Enter a valid price above 0.', 'rose');
       return;
     }
+    const missingCategory = !snapshot.category;
+    const missingTrigger = !snapshot.trigger;
+    if (missingCategory || missingTrigger) {
+      setFormErrors({
+        category: missingCategory ? 'Pick the closest category' : '',
+        trigger: missingTrigger ? "Be honest: what's behind this one?" : ''
+      });
+      return;
+    }
+    setFormErrors({ category: '', trigger: '' });
     const overdue = getActionableRegretCheckIns(state.history, Date.now(), 30);
     if (overdue.length > 0) {
       setCheckInModalState({
@@ -1282,8 +1318,7 @@ export default function App() {
         autoFailover: prev.settings.autoFailover
       }
     }));
-    setVerdict(null);
-    resetAlternativesChat();
+    clearCheckForm();
     setCheckInModalState(null);
     setRecentPurchaseBanner(null);
     setSuggestionsBatch(null);
@@ -1576,13 +1611,15 @@ export default function App() {
             recentPurchaseBanner={recentPurchaseBanner}
             form={{
               itemName,
-              setItemName,
+              setItemName: handleItemNameChange,
               itemPrice,
               setItemPrice,
               itemCategory,
-              setItemCategory,
+              setItemCategory: handleSelectCategory,
+              isCategorySuggested: Boolean(itemCategory) && !categoryPickedManually,
               itemTrigger,
-              setItemTrigger,
+              setItemTrigger: handleSelectTrigger,
+              formErrors,
               itemNote,
               setItemNote,
               itemUrl,
